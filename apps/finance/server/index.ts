@@ -250,12 +250,9 @@ app.get(base + "/summary", async (_req, res) => {
   );
   const visible = expenses.filter((e) => canReadExpense(identity(), e));
   res.json({
-    mine: visible.filter(
-      (e) =>
-        canApply(identity()) &&
-        e.applicant_id === identity().id &&
-        ["draft", "supplement"].includes(e.status),
-    ).length,
+    draft: visible.filter((e) => expenseActions(identity(), e).edit).length,
+    supplement: visible.filter((e) => expenseActions(identity(), e).supplement)
+      .length,
     confirmation: visible.filter(
       (e) =>
         canApply(identity()) &&

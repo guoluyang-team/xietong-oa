@@ -8,38 +8,26 @@ export const expenseStates = {
   draft: {
     label: "草稿",
     tone: "neutral",
-    step: 0,
-    hint: "申请人完善申请后提交审核",
   },
   submitted: {
     label: "待审核",
     tone: "blue",
-    step: 1,
-    hint: "等待审核",
   },
   supplement: {
     label: "待补充材料",
     tone: "amber",
-    step: 2,
-    hint: "申请人补充材料后，直接交财务办理",
   },
   approved: {
     label: "待财务报销",
     tone: "blue",
-    step: 2,
-    hint: "审核已通过，等待财务办理报销",
   },
   posted: {
     label: "待确认到账",
     tone: "amber",
-    step: 3,
-    hint: "报销及记账已完成，等待申请人确认到账",
   },
   archived: {
     label: "已归档",
     tone: "green",
-    step: 4,
-    hint: "申请人已确认到账，流程结束",
   },
 } as const;
 export const canAccount = (u: FinanceActor) => u.role === "accountant";
@@ -71,20 +59,17 @@ export function expenseActions(u: FinanceActor, e: ExpenseAccess) {
   };
 }
 export function financeViews(role: string) {
-  const mine = { id: "mine", label: "我的申请" };
-  if (role === "admin")
-    return [
-      { id: "review", label: "待审核" },
-      { id: "all", label: "公司报销查询" },
-      { id: "ledger", label: "费用台账" },
-    ];
-  if (role === "accountant")
-    return [
-      { id: "posting", label: "待财务报销" },
-      { id: "supplement", label: "补充材料跟进" },
-      { id: "confirmation", label: "待确认到账" },
-      { id: "all", label: "公司报销查询" },
-      { id: "ledger", label: "费用台账" },
-    ];
-  return [mine];
+  const views = [{ id: "expenses", label: "报销单" }];
+  if (role === "admin" || role === "accountant")
+    views.push({ id: "ledger", label: "费用台账" });
+  return views;
+}
+export function financeStatusOptions(role: string) {
+  return Object.entries(expenseStates)
+    .filter(
+      ([status]) =>
+        role === "member" ||
+        canReadCompanyExpense({ id: "", role }, { applicant_id: "", status }),
+    )
+    .map(([id, state]) => ({ id, label: state.label }));
 }

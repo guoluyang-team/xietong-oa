@@ -6,6 +6,7 @@ import {
   expenseActions,
   expenseStates,
   financeViews,
+  financeStatusOptions,
   canApply,
 } from "../apps/finance/shared/policy.ts";
 for (const role of ["member", "admin", "accountant"]) {
@@ -46,21 +47,15 @@ for (const role of ["member", "admin", "accountant"]) {
         role === "accountant" && status === "approved",
       );
     }
-    assert.equal(
-      financeViews(role).some((v) => v.id === "review"),
-      role === "admin",
+    assert.deepEqual(
+      financeViews(role).map((view) => view.id),
+      role === "member" ? ["expenses"] : ["expenses", "ledger"],
     );
-    assert.equal(
-      financeViews(role).some((v) => v.id === "posting"),
-      role === "accountant",
-    );
-    assert.equal(
-      financeViews(role).some((v) => v.id === "ledger"),
-      role !== "member",
-    );
-    assert.equal(
-      financeViews(role).some((v) => v.id === "mine"),
-      role === "member",
+    assert.deepEqual(
+      financeStatusOptions(role).map((option) => option.id),
+      Object.keys(expenseStates).filter((status) =>
+        canReadExpense(actor, { applicant_id: actor.id, status }),
+      ),
     );
   });
 }

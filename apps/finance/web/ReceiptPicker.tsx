@@ -23,9 +23,7 @@ export function ReceiptPicker({
           添加凭证
         </Button>
         <span aria-live="polite">
-          {files.length
-            ? `待上传 ${files.length} 个文件`
-            : "可多选，支持分次添加"}
+          {files.length > 0 ? `待上传 ${files.length} 个文件` : ""}
         </span>
       </div>
       <input

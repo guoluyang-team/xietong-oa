@@ -2461,15 +2461,16 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
     for (const as of ["alice", "admin", "bob"]) {
       const summary = await ok("finance", "/summary", undefined, as);
       const list = (await ok("finance", "/bootstrap", undefined, as)).expenses;
-      assert.equal(
-        summary.mine,
-        list.filter(
-          (e: any) =>
-            as === "alice" &&
-            e.applicant_id === uid[as] &&
-            ["draft", "supplement"].includes(e.status),
-        ).length,
-      );
+      for (const status of ["draft", "supplement"] as const)
+        assert.equal(
+          summary[status],
+          list.filter(
+            (e: any) =>
+              as === "alice" &&
+              e.applicant_id === uid[as] &&
+              e.status === status,
+          ).length,
+        );
       assert.equal(
         summary.confirmation,
         list.filter(

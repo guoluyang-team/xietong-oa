@@ -340,13 +340,19 @@ function Home({ data }: { data: any }) {
                 <>
                   <a
                     className="oa-text-link"
-                    href={href("finance", "?view=mine")}
+                    href={href("finance", "?view=expenses&status=draft")}
                   >
-                    待完善 <Badge>{financeCounts.mine}</Badge>
+                    草稿 <Badge>{financeCounts.draft}</Badge>
                   </a>
                   <a
                     className="oa-text-link"
-                    href={href("finance", "?view=mine&status=posted")}
+                    href={href("finance", "?view=expenses&status=supplement")}
+                  >
+                    待补充材料 <Badge>{financeCounts.supplement}</Badge>
+                  </a>
+                  <a
+                    className="oa-text-link"
+                    href={href("finance", "?view=expenses&status=posted")}
                   >
                     待确认到账{" "}
                     <Badge tone="amber">{financeCounts.confirmation}</Badge>
@@ -356,7 +362,7 @@ function Home({ data }: { data: any }) {
               {financeRole === "admin" && (
                 <a
                   className="oa-text-link"
-                  href={href("finance", "?view=review")}
+                  href={href("finance", "?view=expenses&status=submitted")}
                 >
                   待审核 <Badge>{financeCounts.review}</Badge>
                 </a>
@@ -364,7 +370,7 @@ function Home({ data }: { data: any }) {
               {financeRole === "accountant" && (
                 <a
                   className="oa-text-link"
-                  href={href("finance", "?view=posting")}
+                  href={href("finance", "?view=expenses&status=approved")}
                 >
                   待财务报销 <Badge>{financeCounts.posting}</Badge>
                 </a>
