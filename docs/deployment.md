@@ -51,33 +51,14 @@ npm run web:publish -- finance 1.1.0
 
 # 设置 FINANCE_VERSION=1.1.0，其他 *_VERSION 保持当前版本。
 docker compose build finance
-# 仅执行财务所属的结构初始化/升级脚本：
+# 仅执行财务所属的结构初始化脚本：
 docker compose run --rm finance node --import tsx scripts/oa-database.ts finance
 docker compose up -d --no-deps finance
 ```
 
-`web:publish` 把新资源复制到 `deploy/web/.releases/finance-1.1.0`，然后原子切换 `deploy/web/finance` 符号链接。网关只读挂载 `deploy/web`，无需重启网关、平台、项目、资料或公告。旧资源目录保留，新发布目录也保留此前的哈希资源，已打开页面仍能延迟加载旧资源。可按相同方式切回旧符号链接；后端通过原镜像标签回滚。数据库破坏性变更不能仅靠旧镜像回滚，应使用所属模块的兼容式扩展/收缩升级方案及备份。
+`web:publish` 把新资源复制到 `deploy/web/.releases/finance-1.1.0`，然后原子切换 `deploy/web/finance` 符号链接。网关只读挂载 `deploy/web`，无需重启网关、平台、项目、资料或公告。旧资源目录保留，新发布目录也保留此前的哈希资源，已打开页面仍能延迟加载旧资源。可按相同方式切回旧符号链接；后端通过原镜像标签回滚。开发环境发生结构冲突时，重建受影响的示例库；当前不提供旧财务结构迁移。
 
 网关镜像中的前端可作为构建制品备份；compose 默认采用上述独立前端挂载目录。共用依赖由每个镜像固定，构建新模块不会更改已经运行的其他镜像。
-
-### 从旧财务流程升级到六状态
-
-本次同时修改平台中的财务角色声明、首页待办和财务流程，首次升级须协调发布平台与财务。先备份平台库、财务库及对象存储，在维护窗口停止平台/财务业务写入，使用新版本镜像按顺序迁移：
-
-```sh
-docker compose run --rm platform node --import tsx scripts/oa-database.ts platform
-docker compose run --rm finance node --import tsx scripts/oa-database.ts finance
-```
-
-本地对应命令为 `npm run db:migrate -- platform`、`npm run db:migrate -- finance`。随后发布平台和财务前端，并重启这两个后端；其他业务模块不需要数据库变更。平台迁移将旧 `reviewer` 角色转为 `admin`，显示名为“审核与管理人员”；`accountant` 仍为财务，不能审核。
-
-财务迁移可重复执行，保留台账、处理历史和对象键。旧 `rejected`、`cancelled` 转为草稿；旧 `reversed` 转为带“历史冲销记录”提示的归档单，确认时间保持空值；旧 `posted` 进入待确认到账但不虚构付款。财务需通过“核对历史付款”补录实际付款信息，申请人才能确认归档，该步骤不新增台账。旧状态存入 `legacy_status`，便于核对。由于会收缩状态枚举，回滚旧流程必须联合恢复数据库备份，不能只切换旧镜像。
-
-### 申请角色限制、共享审核与分项凭证升级
-
-本次发布平台与财务前端，并更新财务后端；迁移前同时备份财务库与对象存储，暂停财务写入，再执行 `npm run db:migrate -- finance`（容器使用前述对应命令）。迁移可重复执行。
-
-`reviewer_id` 改为可空，仅保留旧数据兼容；新申请不写入指定审核人，实际审核人保存在 `reviewed_by`。新凭证写入 `expense_item_id`，并建立凭证到同单明细的复合外键。只有一项明细的旧凭证自动关联；存在多项且归属不明确时保留原文件及待归类记录，由申请人在草稿中选择对应明细后再提交。不得直接删除这些旧文件。后台权限同时禁止审核、财务角色新建及提交申请。
 
 ## 任务中心的首次接入与独立升级
 

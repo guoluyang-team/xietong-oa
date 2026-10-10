@@ -99,15 +99,6 @@ export async function migrate(name: string) {
       .map((s) => s.trim())
       .filter(Boolean))
       await db.run(stmt);
-    if (name === "finance") {
-      const { upgradeFinance } =
-        await import("../apps/finance/server/migrate.ts");
-      await upgradeFinance(db);
-    }
-    if (name === "platform")
-      await db.run(
-        "UPDATE module_grants SET role='admin' WHERE module_id='finance' AND role='reviewer'",
-      );
   } finally {
     await db.pool.end();
   }

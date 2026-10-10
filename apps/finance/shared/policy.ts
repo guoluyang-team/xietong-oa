@@ -68,8 +68,6 @@ export function expenseActions(u: FinanceActor, e: ExpenseAccess) {
       !own && canAccount(u) && ["approved", "supplement"].includes(e.status),
     confirm: applicant && e.status === "posted" && !!e.payment_date,
     report: applicant && e.status === "posted" && !!e.payment_date,
-    verifyPayment:
-      !own && canAccount(u) && e.status === "posted" && !e.payment_date,
   };
 }
 export function financeViews(role: string) {

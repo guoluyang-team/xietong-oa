@@ -137,14 +137,50 @@ test("六个模块示例初始化完整且重复执行不生成重复数据", as
         ).n,
         0,
       );
-      assert.equal(
-        (
-          await dbs.finance.one(
-            "SELECT COUNT(*) AS n FROM expenses WHERE reviewer_id IS NOT NULL",
-          )
-        ).n,
-        0,
+      const expenses = await dbs.finance.rows(
+        "SELECT * FROM expenses ORDER BY code",
       );
+      assert.deepEqual(
+        expenses.map((e: any) => e.status),
+        ["draft", "submitted", "supplement", "approved", "posted", "archived"],
+      );
+      for (const e of expenses) {
+        const items = await dbs.finance.rows(
+          "SELECT * FROM expense_items WHERE expense_id=?",
+          [e.id],
+        );
+        assert.equal(items.length, 2);
+        assert.equal(
+          items.reduce(
+            (sum: number, i: any) => sum + Math.round(Number(i.amount) * 100),
+            0,
+          ),
+          Math.round(Number(e.total) * 100),
+        );
+        const receipts = await dbs.finance.rows(
+          "SELECT * FROM receipts WHERE expense_id=?",
+          [e.id],
+        );
+        assert.equal(receipts.length, 3);
+        for (const item of items)
+          assert.ok(receipts.some((r: any) => r.expense_item_id === item.id));
+        const posted = ["posted", "archived"].includes(e.status);
+        assert.equal(
+          !!e.payment_date && !!e.paid_by && !!e.payment_reference,
+          posted,
+        );
+        assert.equal(!!e.confirmed_at, e.status === "archived");
+        if (["supplement", "approved", "posted", "archived"].includes(e.status))
+          assert.ok(e.reviewed_by && e.reviewed_at);
+        if (e.status === "supplement")
+          assert.ok(e.return_reason && e.supplement_round === 1);
+        const ledger = await dbs.finance.rows(
+          "SELECT * FROM ledger WHERE expense_id=?",
+          [e.id],
+        );
+        assert.equal(ledger.length, posted ? 1 : 0);
+        if (posted) assert.equal(ledger[0].amount, e.total);
+      }
       assert.equal(
         (await dbs["task-center"].one("SELECT COUNT(*) AS n FROM tasks")).n,
         20,

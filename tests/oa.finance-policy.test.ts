@@ -14,7 +14,6 @@ for (const role of ["member", "admin", "accountant"]) {
     for (const status of Object.keys(expenseStates)) {
       const other = {
         applicant_id: "other",
-        reviewer_id: "actor",
         status,
         payment_date: "2026-01-01",
       };
@@ -26,7 +25,7 @@ for (const role of ["member", "admin", "accountant"]) {
             : false;
       assert.equal(canReadExpense(actor, other), expected);
       assert.equal(canReadCompanyExpense(actor, other), expected);
-      const own = { ...other, applicant_id: "actor", reviewer_id: "other" };
+      const own = { ...other, applicant_id: "actor" };
       assert.equal(canReadExpense(actor, own), role === "member" || expected);
       assert.equal(canApply(actor), role === "member");
       const actions = expenseActions(actor, own);
@@ -36,7 +35,7 @@ for (const role of ["member", "admin", "accountant"]) {
         role === "member" && status === "supplement",
       );
       assert.equal(actions.confirm, role === "member" && status === "posted");
-      for (const key of ["review", "post", "return", "verifyPayment"] as const)
+      for (const key of ["review", "post", "return"] as const)
         assert.equal(actions[key], false);
       assert.equal(
         expenseActions(actor, other).review,
@@ -65,12 +64,12 @@ for (const role of ["member", "admin", "accountant"]) {
     );
   });
 }
-test("历史未核对付款不能确认，任一审核人可审核待审核单据", () => {
-  const e = { applicant_id: "a", reviewer_id: "b", status: "posted" };
-  assert.equal(expenseActions({ id: "a", role: "member" }, e).confirm, false);
+test("只有申请人可确认到账，任一审核人可审核待审核单据", () => {
+  const e = { applicant_id: "a", status: "posted", payment_date: "2026-01-01" };
+  assert.equal(expenseActions({ id: "a", role: "member" }, e).confirm, true);
   assert.equal(
-    expenseActions({ id: "c", role: "accountant" }, e).verifyPayment,
-    true,
+    expenseActions({ id: "c", role: "accountant" }, e).confirm,
+    false,
   );
   assert.equal(
     expenseActions({ id: "c", role: "admin" }, { ...e, status: "submitted" })

@@ -263,12 +263,7 @@ export default function App() {
   const pageCount = Math.max(1, Math.ceil(visible.length / 20)),
     currentPage = Math.min(page, pageCount),
     pageItems = visible.slice((currentPage - 1) * 20, currentPage * 20);
-  const hint = (e: any) =>
-    e.legacy_status === "reversed"
-      ? "历史冲销记录，原台账已保留"
-      : e.status === "posted" && !e.payment_date
-        ? "历史已记账，待财务核对付款"
-        : (expenseStates as any)[e.status].hint;
+  const hint = (e: any) => (expenseStates as any)[e.status].hint;
   return (
     <ModuleFrame
       module="finance"
@@ -574,11 +569,6 @@ export default function App() {
               {detail.project_name || "未关联"}
             </div>
           </div>
-          {detail.legacy_status === "reversed" && (
-            <p className="oa-context-note">
-              此单为升级前已冲销的历史记录，按历史单据归档，不代表申请人确认到账。原台账与处理记录完整保留。
-            </p>
-          )}
           {detail.description && (
             <p className="oa-prose">{detail.description}</p>
           )}
@@ -634,26 +624,6 @@ export default function App() {
           <div className="oa-total">
             <span>申请金额</span>¥ {amount(detail.total)}
           </div>
-          {detail.receipts.some((r: any) => !r.expense_item_id) && (
-            <section className="finance-line-card">
-              <h3 className="oa-section-title">待归类凭证</h3>
-              {detail.receipts
-                .filter((r: any) => !r.expense_item_id)
-                .map((r: any) => (
-                  <div key={r.id}>
-                    {renderReceipt(r)}
-                    {allowed?.edit && (
-                      <Button
-                        secondary
-                        onClick={() => setAction("assign:" + r.id)}
-                      >
-                        选择费用明细
-                      </Button>
-                    )}
-                  </div>
-                ))}
-            </section>
-          )}
           {allowed?.supplement && (
             <div className="finance-supplement">
               <h3>补充说明</h3>
@@ -764,11 +734,6 @@ export default function App() {
             {allowed?.post && (
               <Button onClick={() => setAction("post")}>完成报销并记账</Button>
             )}
-            {allowed?.verifyPayment && (
-              <Button onClick={() => setAction("verify-payment")}>
-                核对历史付款
-              </Button>
-            )}
             {allowed?.report && (
               <Button secondary onClick={() => setAction("report-payment")}>
                 反馈未到账
@@ -787,21 +752,18 @@ export default function App() {
           title={
             action.startsWith("receipt:")
               ? "移除凭证"
-              : action.startsWith("assign:")
-                ? "选择费用明细"
-                : (
-                    {
-                      submit: "提交审核",
-                      approve: "审核通过",
-                      reject: "退回草稿",
-                      "return-draft": "退回草稿 · 需要重新审核",
-                      "return-supplement": "要求补充材料 · 无需重新审核",
-                      post: "完成报销并记账",
-                      confirm: "确认到账并归档",
-                      "report-payment": "反馈未到账",
-                      "verify-payment": "核对历史付款",
-                    } as any
-                  )[action]
+              : (
+                  {
+                    submit: "提交审核",
+                    approve: "审核通过",
+                    reject: "退回草稿",
+                    "return-draft": "退回草稿 · 需要重新审核",
+                    "return-supplement": "要求补充材料 · 无需重新审核",
+                    post: "完成报销并记账",
+                    confirm: "确认到账并归档",
+                    "report-payment": "反馈未到账",
+                  } as any
+                )[action]
           }
           onClose={() => setAction("")}
         >
@@ -814,10 +776,7 @@ export default function App() {
                 body: any = {};
               if (action.startsWith("receipt:"))
                 path = "/receipts/" + action.slice(8);
-              else if (action.startsWith("assign:")) {
-                path = "/receipts/" + action.slice(7) + "/assign";
-                body = { expense_item_id: f.get("expense_item_id") };
-              } else if (["approve", "reject"].includes(action)) {
+              else if (["approve", "reject"].includes(action)) {
                 path = "/expenses/" + eid + "/review";
                 body = {
                   approve: action === "approve",
@@ -832,11 +791,6 @@ export default function App() {
                   payment_date: f.get("payment_date"),
                   payment_reference: f.get("payment_reference"),
                   note: f.get("note") || "",
-                };
-              else if (action === "verify-payment")
-                body = {
-                  payment_date: f.get("payment_date"),
-                  payment_reference: f.get("payment_reference"),
                 };
               else if (action === "report-payment")
                 body = { note: f.get("note") };
@@ -871,7 +825,7 @@ export default function App() {
                 申请人只能添加材料和说明，不能改动已审核金额及明细。补充提交后直接交财务。
               </p>
             )}
-            {["post", "verify-payment"].includes(action) && (
+            {action === "post" && (
               <>
                 <Field label="实际报销日期">
                   <input
@@ -901,23 +855,6 @@ export default function App() {
                   max={today()}
                   required
                 />
-              </Field>
-            )}
-            {action === "verify-payment" && (
-              <p className="oa-context-note">
-                此单已有历史台账，本次只核对付款信息，不会重复记账。
-              </p>
-            )}
-            {action.startsWith("assign:") && (
-              <Field label="对应费用明细">
-                <select name="expense_item_id" required defaultValue="">
-                  <option value="">请选择</option>
-                  {detail.items.map((item: any, index: number) => (
-                    <option key={item.id} value={item.id}>
-                      {index + 1}. {item.description} · ¥{amount(item.amount)}
-                    </option>
-                  ))}
-                </select>
               </Field>
             )}
             {[
@@ -1416,7 +1353,6 @@ function Ledger({
                   <th>费用类别</th>
                   <th>明细</th>
                   <th style={{ textAlign: "right" }}>金额（元）</th>
-                  <th>类型</th>
                 </tr>
               </thead>
               <tbody>
@@ -1442,19 +1378,7 @@ function Ledger({
                       {e.description}
                       <span className="oa-sub">{e.project_name}</span>
                     </td>
-                    <td
-                      className="oa-money"
-                      style={{
-                        color: e.kind === "reversal" ? "#c44b53" : undefined,
-                      }}
-                    >
-                      {amount(e.amount)}
-                    </td>
-                    <td>
-                      <Badge tone={e.kind === "posting" ? "green" : "red"}>
-                        {e.kind === "posting" ? "记账" : "冲销"}
-                      </Badge>
-                    </td>
+                    <td className="oa-money">{amount(e.amount)}</td>
                   </tr>
                 ))}
               </tbody>

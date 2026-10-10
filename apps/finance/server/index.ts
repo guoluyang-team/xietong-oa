@@ -112,12 +112,6 @@ const statusChangeActions = new Set([
   "提交补充材料，交财务办理",
   "完成报销并记账",
   "申请人确认到账，单据归档",
-  // State changes recorded before the six-state workflow was introduced.
-  "撤回申请",
-  "作废草稿",
-  "财务记账",
-  "冲销记账",
-  "财务退回修改",
 ]);
 const itemSchema = z
   .object({
@@ -413,10 +407,6 @@ app.post(base + "/expenses/:id/submit", async (req, res) => {
     );
     assert(items.length, "请添加费用明细");
     assert(
-      receipts.every((r) => r.expense_item_id),
-      "请先将历史凭证关联到对应费用明细",
-    );
-    assert(
       items.every((i) => receipts.some((r) => r.expense_item_id === i.id)),
       "每项费用明细至少需要一份凭证",
     );
@@ -496,7 +486,7 @@ app.post(base + "/expenses/:id/post", async (req, res) => {
     assert(e.applicant_id !== identity().id, "不能办理自己的报销", 403);
     assert(e.status === "approved", "仅待财务报销单据可以办理", 409);
     await run(
-      "INSERT INTO ledger(id,expense_id,kind,amount,posting_date,actor_id,reason) VALUES(?,?,'posting',?,?,?,?)",
+      "INSERT INTO ledger(id,expense_id,amount,posting_date,actor_id,reason) VALUES(?,?,?,?,?,?)",
       [id(), e.id, e.total, data.posting_date, identity().id, data.note],
       db,
     );
@@ -639,33 +629,6 @@ app.post(base + "/expenses/:id/report-payment", async (req, res) => {
   });
   res.json({ ok: true, revision });
 });
-// Old "posted" entries do not prove a payment occurred. Verify the payment without posting twice.
-app.post(base + "/expenses/:id/verify-payment", async (req, res) => {
-  assert(accountant(), "仅财务人员可以核对历史付款", 403);
-  const data = paymentSchema.strict().parse(req.body);
-  assert(data.payment_date <= localDay(), "报销日期不能晚于今天");
-  const revision = await transaction(async (db) => {
-    const e = await access(
-      req.params.id as string,
-      db,
-      "write",
-      req.get("If-Match"),
-    );
-    assert(
-      expenseActions(identity(), e).verifyPayment,
-      "此单无需历史付款核对",
-      409,
-    );
-    await run(
-      "UPDATE expenses SET payment_date=?,payment_reference=?,paid_at=NOW(),paid_by=? WHERE id=?",
-      [data.payment_date, data.payment_reference, identity().id, e.id],
-      db,
-    );
-    return (await history(db, e.id, "核对历史付款（不重复记账）", "", data))
-      .insertId;
-  });
-  res.json({ ok: true, revision });
-});
 app.post(
   base + "/expenses/:id/items/:itemId/receipts",
   upload.single("file"),
@@ -741,38 +704,6 @@ app.post(
     res.status(201).json({ id: rid, revision });
   },
 );
-app.post(base + "/receipts/:id/assign", async (req, res) => {
-  const data = z.object({ expense_item_id: z.uuid() }).strict().parse(req.body);
-  const revision = await transaction(async (db) => {
-    const r = await one(
-      "SELECT * FROM receipts WHERE id=?",
-      [req.params.id],
-      db,
-    );
-    assert(r, "凭证不存在", 404);
-    const e = await access(r.expense_id, db, "write", req.get("If-Match"));
-    editable(e);
-    assert(!r.expense_item_id, "此凭证已有对应费用明细", 409);
-    const item = await one(
-      "SELECT id,description FROM expense_items WHERE id=? AND expense_id=?",
-      [data.expense_item_id, e.id],
-      db,
-    );
-    assert(item, "费用明细不存在或不属于此报销单", 404);
-    await run(
-      "UPDATE receipts SET expense_item_id=? WHERE id=?",
-      [item.id, r.id],
-      db,
-    );
-    return (
-      await history(db, e.id, "关联费用凭证", r.name, {
-        expense_item_id: item.id,
-        description: item.description,
-      })
-    ).insertId;
-  });
-  res.json({ ok: true, revision });
-});
 app.delete(base + "/receipts/:id", async (req, res) => {
   const revision = await transaction(async (db) => {
     const r = await one(
@@ -835,15 +766,10 @@ app.get(base + "/ledger", async (req, res) => {
     params.push(q.category_id);
   }
   const entries = await rows(
-    `SELECT l.id,l.kind,l.posting_date,l.actor_id,l.reason,l.reversal_of,e.id AS expense_id,e.code,e.title,e.applicant_id,e.project_name,e.project_code,i.category_name,i.description,i.expense_date,IF(l.kind='reversal',-i.amount,i.amount) AS amount FROM ledger l JOIN expenses e ON e.id=l.expense_id JOIN expense_items i ON i.expense_id=e.id ${conditions.length ? "WHERE " + conditions.join(" AND ") : ""} ORDER BY l.posting_date DESC,l.created_at DESC,i.position`,
+    `SELECT l.id,l.posting_date,l.actor_id,l.reason,e.id AS expense_id,e.code,e.title,e.applicant_id,e.project_name,e.project_code,i.category_name,i.description,i.expense_date,i.amount FROM ledger l JOIN expenses e ON e.id=l.expense_id JOIN expense_items i ON i.expense_id=e.id ${conditions.length ? "WHERE " + conditions.join(" AND ") : ""} ORDER BY l.posting_date DESC,l.created_at DESC,i.position`,
     params,
   );
-  const total = entries.reduce(
-    (sum, e) =>
-      sum +
-      (e.amount.startsWith("-") ? -cents(e.amount.slice(1)) : cents(e.amount)),
-    0n,
-  );
+  const total = entries.reduce((sum, e) => sum + cents(e.amount), 0n);
   if (q.format === "csv") {
     const cell = (v: any, index: number) =>
       '"' +
@@ -863,7 +789,6 @@ app.get(base + "/ledger", async (req, res) => {
         "发生日期",
         "明细",
         "金额（元）",
-        "类型",
         "备注",
       ],
       ...entries.map((e) => [
@@ -877,7 +802,6 @@ app.get(base + "/ledger", async (req, res) => {
         e.expense_date,
         e.description,
         e.amount,
-        e.kind === "posting" ? "记账" : "冲销",
         e.reason,
       ]),
     ];

@@ -2084,7 +2084,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       );
       // Simulate an existing accounting entry: query/export must still obey visibility.
       await dbs.finance.run(
-        "INSERT INTO ledger(id,expense_id,kind,amount,posting_date,actor_id) VALUES(?,?,'posting','0.30','2026-01-10',?)",
+        "INSERT INTO ledger(id,expense_id,amount,posting_date,actor_id) VALUES(?,?,'0.30','2026-01-10',?)",
         [randomUUID(), eid, uid.bob],
       );
       for (const as of ["admin", "carol", "bob"]) {
@@ -2106,26 +2106,6 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       }
     },
   );
-  await t.test("历史已记账先核对付款再确认，不重复生成台账", async () => {
-    const eid = await approvedExpense();
-    await financeAct(eid, "post", payment, "bob");
-    await dbs.finance.run(
-      "UPDATE expenses SET payment_date=NULL,legacy_status='posted' WHERE id=?",
-      [eid],
-    );
-    assert.equal(
-      (await financeRequest(`/expenses/${eid}/confirm`, {}, "alice")).status,
-      409,
-    );
-    await financeAct(
-      eid,
-      "verify-payment",
-      { payment_date: payment.payment_date, payment_reference: "核对历史付款" },
-      "bob",
-    );
-    await financeAct(eid, "confirm", {});
-    assert.equal((await financeDetail(eid)).ledger.length, 1);
-  });
   await t.test("费用类别停用不改变历史，项目关联必须有访问权限", async () => {
     const eid = await expense({ project_id: projectId });
     assert.equal((await financeDetail(eid)).project_id, projectId);
@@ -2429,7 +2409,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       );
     },
   );
-  await t.test("历史未归类凭证只允许本人在草稿中关联到本单明细", async () => {
+  await t.test("凭证必须绑定本单明细，数据库拒绝空绑定和跨单绑定", async () => {
     const eid = await expense();
     const item = (await financeDetail(eid)).items[0];
     const receipt = await ok(
@@ -2438,52 +2418,17 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       fileForm(),
       "alice",
     );
-    await dbs.finance.run(
-      "UPDATE receipts SET expense_item_id=NULL WHERE id=?",
-      [receipt.id],
-    );
-    const path = `/receipts/${receipt.id}/assign`;
     const foreign = (await financeDetail(await expense())).items[0];
-    assert.equal(
-      (await financeRequest(path, { expense_item_id: foreign.id }, "alice"))
-        .status,
-      404,
-    );
-    for (const as of ["admin", "bob", "publisher"])
-      assert.equal(
-        (await financeRequest(path, { expense_item_id: item.id }, as)).status,
-        403,
+    for (const itemId of [null, foreign.id])
+      await assert.rejects(
+        dbs.finance.run("UPDATE receipts SET expense_item_id=? WHERE id=?", [
+          itemId,
+          receipt.id,
+        ]),
       );
-    const version = await financeVersion(path);
-    for (const headers of [
-      {},
-      { "If-Match": "bad" },
-      { "If-Match": "0" },
-    ] as Record<string, string>[])
-      assert.ok(
-        [428, 409].includes(
-          (
-            await request(
-              "finance",
-              path,
-              { expense_item_id: item.id },
-              "alice",
-              "POST",
-              headers,
-            )
-          ).status,
-        ),
-      );
-    assert.deepEqual(await financeVersion(path), version);
-    await ok("finance", path, { expense_item_id: item.id }, "alice");
     assert.equal(
       (await financeDetail(eid)).receipts[0].expense_item_id,
       item.id,
-    );
-    assert.equal(
-      (await financeRequest(path, { expense_item_id: item.id }, "alice"))
-        .status,
-      409,
     );
   });
   await t.test("首页财务待办严格按本人及职责计数", async () => {
