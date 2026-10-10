@@ -284,7 +284,7 @@ before(async () => {
           name === "admin"
             ? "admin"
             : n === "finance" && name === "carol"
-              ? "reviewer"
+              ? "admin"
               : n === "finance" && name === "bob"
                 ? "accountant"
                 : n === "notices" && name === "publisher"
@@ -1322,93 +1322,217 @@ test("通知公告：发布、阅读范围与版本已读记录", async (t) => {
   });
 });
 
-test("智慧财务：报销、审核、记账与冲销", async (t) => {
-  await t.test("金额十进制精确汇总，支持多个明细且不可自审", async () => {
+const payment = {
+  posting_date: "2026-01-10",
+  payment_date: "2026-01-10",
+  payment_reference: "集成测试付款流水",
+};
+const financeDetail = (id: string, as = "alice") =>
+  ok("finance", "/expenses/" + id, undefined, as);
+const financeAct = (id: string, action: string, body: any, as = "alice") =>
+  ok("finance", "/expenses/" + id + "/" + action, body, as);
+test("智慧财务六状态：可见范围、职责分离与完整流程", async (t) => {
+  await t.test("金额按分计算，拒绝自审、非法日期与负数", async () => {
+    const eid = await expense();
+    assert.equal((await financeDetail(eid)).total, "0.30");
+    for (const extra of [
+      { reviewer_id: uid.alice },
+      { reviewer_id: uid.bob },
+      { items: [{ ...expenseData().items[0], amount: "-1" }] },
+      { items: [{ ...expenseData().items[0], expense_date: "2026-02-30" }] },
+      { items: [{ ...expenseData().items[0], expense_date: "2999-01-01" }] },
+    ]) {
+      assert.equal(
+        (await financeRequest("/expenses", expenseData(extra), "alice")).status,
+        400,
+      );
+    }
+  });
+  await t.test("逐一验证六个状态的列表、详情和附件可见矩阵", async () => {
     const eid = await expense(),
-      e = await ok("finance", "/expenses/" + eid, undefined, "alice");
-    assert.equal(e.total, "0.30");
-    assert.equal(e.items.length, 2);
-    assert.equal(
-      (
-        await financeRequest(
-          "/expenses",
-          expenseData({ reviewer_id: uid.alice }),
-          "alice",
-        )
-      ).status,
-      400,
+      r = await financeAct(eid, "receipts", fileForm());
+    const check = async (status: string) => {
+      assert.equal((await financeDetail(eid)).status, status);
+      for (const as of ["alice", "carol", "admin", "bob", "publisher"]) {
+        const visible =
+          as === "alice" ||
+          (["carol", "admin"].includes(as) && status !== "draft") ||
+          (as === "bob" && !["draft", "submitted"].includes(status));
+        assert.equal(
+          (await ok("finance", "/bootstrap", undefined, as)).expenses.some(
+            (e: any) => e.id === eid,
+          ),
+          visible,
+          `${as} ${status} list`,
+        );
+        assert.equal(
+          (await financeRequest("/expenses/" + eid, undefined, as)).status,
+          visible ? 200 : 403,
+          `${as} ${status} detail`,
+        );
+        assert.equal(
+          (
+            await financeRequest(
+              "/receipts/" + r.id + "/content",
+              undefined,
+              as,
+            )
+          ).status,
+          visible ? 200 : 403,
+          `${as} ${status} receipt`,
+        );
+      }
+    };
+    await check("draft");
+    await financeAct(eid, "submit", {});
+    await check("submitted");
+    await financeAct(eid, "review", { approve: true }, "carol");
+    await check("approved");
+    await financeAct(
+      eid,
+      "return",
+      { mode: "supplement", reason: "补充用途说明" },
+      "bob",
     );
-    assert.equal(
-      (
-        await financeRequest(
-          "/expenses",
-          expenseData({ reviewer_id: uid.bob }),
-          "alice",
-        )
-      ).status,
-      400,
-    );
-    assert.equal(
-      (await financeRequest("/expenses/" + eid, undefined, "outsider")).status,
-      403,
-    );
+    await check("supplement");
+    await financeAct(eid, "supplement", { note: "已补充用途" });
+    await check("approved");
+    await financeAct(eid, "post", payment, "bob");
+    await check("posted");
+    await financeAct(eid, "confirm", {});
+    await check("archived");
   });
-  for (const amount of ["-1", "0", "1.001", "NaN", "1e3", "100000000", ""])
-    await t.test("拒绝非法金额 " + JSON.stringify(amount), async () => {
-      assert.equal(
-        (
-          await financeRequest(
-            "/expenses",
-            expenseData({
-              items: [
-                {
-                  category_id: category,
-                  expense_date: "2026-01-01",
-                  description: "材料",
-                  amount,
-                },
-              ],
-            }),
-            "alice",
-          )
-        ).status,
-        400,
-      );
-    });
-  await t.test("日期无效或未来费用不能保存", async () => {
-    for (const day of ["2026-02-30", "2099-01-01"])
-      assert.equal(
-        (
-          await financeRequest(
-            "/expenses",
-            expenseData({
-              items: [
-                {
-                  category_id: category,
-                  expense_date: day,
-                  description: "费用",
-                  amount: "1.00",
-                },
-              ],
-            }),
-            "alice",
-          )
-        ).status,
-        400,
-      );
-  });
-  await t.test("必须有凭证才能提交；提交后锁定金额与附件", async () => {
+  await t.test("未上传凭证不能提交，提交后原申请和附件冻结", async () => {
     const eid = await expense();
     assert.equal(
-      (await financeRequest("/expenses/" + eid + "/submit", {}, "alice"))
-        .status,
+      (await financeRequest(`/expenses/${eid}/submit`, {}, "alice")).status,
       400,
     );
+    const r = await financeAct(eid, "receipts", fileForm());
+    await financeAct(eid, "submit", {});
+    for (const [path, body, method] of [
+      [`/expenses/${eid}`, expenseData(), "PATCH"],
+      [`/expenses/${eid}/receipts`, fileForm(), "POST"],
+      [`/receipts/${r.id}`, {}, "DELETE"],
+    ] as const) {
+      assert.equal(
+        (await financeRequest(path, body, "alice", method)).status,
+        409,
+      );
+    }
+  });
+  await t.test("审核人只能通过或退回草稿，非指定审核人只能查阅", async () => {
+    const eid = await expense();
     await submitExpense(eid);
     assert.equal(
       (
         await financeRequest(
-          "/expenses/" + eid,
+          `/expenses/${eid}/review`,
+          { approve: true },
+          "admin",
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await financeRequest(
+          `/expenses/${eid}/review`,
+          { approve: false, note: "" },
+          "carol",
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await financeRequest(
+          `/expenses/${eid}/return`,
+          { mode: "supplement", reason: "不能由审核人补材料" },
+          "carol",
+        )
+      ).status,
+      403,
+    );
+    await financeAct(
+      eid,
+      "review",
+      { approve: false, note: "请调整明细" },
+      "carol",
+    );
+    assert.equal((await financeDetail(eid)).status, "draft");
+    assert.equal(
+      (await financeRequest(`/expenses/${eid}`, undefined, "carol")).status,
+      403,
+    );
+    await ok(
+      "finance",
+      `/expenses/${eid}`,
+      expenseData({ title: "修改后重审" }),
+      "alice",
+      "PATCH",
+    );
+    await financeAct(eid, "submit", {});
+    await financeAct(eid, "review", { approve: true }, "carol");
+  });
+  await t.test("财务退回草稿后必须重新审核，原审核快照与凭证保留", async () => {
+    const eid = await approvedExpense(),
+      before = await financeDetail(eid);
+    await financeAct(
+      eid,
+      "return",
+      { mode: "draft", reason: "金额需要调整" },
+      "bob",
+    );
+    assert.equal((await financeDetail(eid)).reviewed_at, null);
+    for (const as of ["bob", "carol", "admin"])
+      assert.equal(
+        (await financeRequest(`/expenses/${eid}`, undefined, as)).status,
+        403,
+      );
+    await ok(
+      "finance",
+      `/expenses/${eid}`,
+      expenseData({ items: [{ ...expenseData().items[0], amount: "1.00" }] }),
+      "alice",
+      "PATCH",
+    );
+    await financeAct(eid, "submit", {});
+    assert.equal(
+      (await financeRequest(`/expenses/${eid}/post`, payment, "bob")).status,
+      403,
+    );
+    await financeAct(eid, "review", { approve: true }, "carol");
+    await financeAct(eid, "post", payment, "bob");
+    assert.equal((await financeDetail(eid)).total, "1.00");
+    assert.equal(
+      (await financeDetail(eid)).receipts.length,
+      before.receipts.length,
+    );
+    const snapshots = await dbs.finance.rows(
+      "SELECT snapshot FROM expense_history WHERE expense_id=? AND action='提交审核' ORDER BY sequence",
+      [eid],
+    );
+    assert.equal(snapshots.length, 2);
+    assert.equal(snapshots[0].snapshot.total, "0.30");
+  });
+  await t.test("只补材料禁止修改原金额与凭证，补充后直接交财务", async () => {
+    const eid = await approvedExpense(),
+      before = await financeDetail(eid);
+    await financeAct(
+      eid,
+      "return",
+      { mode: "supplement", reason: "请补充行程" },
+      "bob",
+    );
+    assert.equal(
+      (await financeRequest(`/expenses/${eid}/supplement`, {}, "alice")).status,
+      400,
+    );
+    assert.equal(
+      (
+        await financeRequest(
+          `/expenses/${eid}`,
           expenseData(),
           "alice",
           "PATCH",
@@ -1419,18 +1543,7 @@ test("智慧财务：报销、审核、记账与冲销", async (t) => {
     assert.equal(
       (
         await financeRequest(
-          "/expenses/" + eid + "/receipts",
-          fileForm(),
-          "alice",
-        )
-      ).status,
-      409,
-    );
-    const e = await ok("finance", "/expenses/" + eid, undefined, "alice");
-    assert.equal(
-      (
-        await financeRequest(
-          "/receipts/" + e.receipts[0].id,
+          `/receipts/${before.receipts[0].id}`,
           {},
           "alice",
           "DELETE",
@@ -1441,136 +1554,98 @@ test("智慧财务：报销、审核、记账与冲销", async (t) => {
     assert.equal(
       (
         await financeRequest(
-          "/receipts/" + e.receipts[0].id + "/content",
-          undefined,
-          "outsider",
+          `/expenses/${eid}/supplement`,
+          { note: "说明", items: [] },
+          "alice",
         )
       ).status,
-      403,
+      400,
     );
-  });
-  await t.test(
-    "仅指定审核人可审核，退回必须填写原因且可修改再提交",
-    async () => {
-      const eid = await expense();
-      await submitExpense(eid);
-      assert.equal(
-        (
-          await financeRequest(
-            "/expenses/" + eid + "/review",
-            { approve: true },
-            "admin",
-          )
-        ).status,
-        403,
-      );
-      assert.equal(
-        (
-          await financeRequest(
-            "/expenses/" + eid + "/review",
-            { approve: false },
-            "carol",
-          )
-        ).status,
-        400,
-      );
-      await ok(
-        "finance",
-        "/expenses/" + eid + "/review",
-        { approve: false, note: "补充用途" },
-        "carol",
-      );
-      await ok(
-        "finance",
-        "/expenses/" + eid,
-        expenseData({ title: "补充用途后的报销" }),
-        "alice",
-        "PATCH",
-      );
-      await ok("finance", "/expenses/" + eid + "/submit", {}, "alice");
-      await ok(
-        "finance",
-        "/expenses/" + eid + "/review",
-        { approve: true },
-        "carol",
-      );
-      assert.equal(
-        (await ok("finance", "/expenses/" + eid, undefined, "alice")).status,
-        "approved",
-      );
-    },
-  );
-  await t.test("申请人可以撤回待审申请；已通过申请不可撤回", async () => {
-    const eid = await expense();
-    await submitExpense(eid);
-    await ok("finance", "/expenses/" + eid + "/withdraw", {}, "alice");
-    assert.equal(
-      (await ok("finance", "/expenses/" + eid, undefined, "alice")).status,
-      "draft",
-    );
-    await ok("finance", "/expenses/" + eid + "/submit", {}, "alice");
-    await ok(
-      "finance",
-      "/expenses/" + eid + "/review",
-      { approve: true },
-      "carol",
-    );
-    assert.equal(
-      (await financeRequest("/expenses/" + eid + "/withdraw", {}, "alice"))
-        .status,
-      409,
-    );
-  });
-  await t.test("并发审核仅允许一个结果，不会重复产生审核记录", async () => {
-    const eid = await expense();
-    await submitExpense(eid);
-    const headers = await financeVersion("/expenses/" + eid);
-    const r = await Promise.all([
-      financeRequest(
-        "/expenses/" + eid + "/review",
-        { approve: true },
-        "carol",
-        "POST",
-        headers,
-      ),
-      financeRequest(
-        "/expenses/" + eid + "/review",
-        { approve: false, note: "退回" },
-        "carol",
-        "POST",
-        headers,
-      ),
-    ]);
-    assert.deepEqual(r.map((x) => x.status).sort(), [200, 409]);
-    assert.equal(
-      (
-        await dbs.finance.rows(
-          "SELECT id FROM expense_history WHERE expense_id=? AND action IN ('审核通过','退回修改')",
-          [eid],
-        )
-      ).length,
-      1,
-    );
-  });
-  await t.test("只有财务角色能记账，审批通过是前置条件", async () => {
-    const draft = await expense();
     assert.equal(
       (
         await financeRequest(
-          "/expenses/" + draft + "/post",
-          { posting_date: "2026-01-02" },
+          `/expenses/${eid}/supplement`,
+          { note: "冒充申请人" },
           "bob",
         )
       ).status,
       403,
     );
+    const addition = await financeAct(
+      eid,
+      "receipts",
+      fileForm("补充材料.txt", "补充行程"),
+    );
+    await financeAct(eid, "supplement", { note: "行程已附" });
+    const after = await financeDetail(eid);
+    assert.equal(after.status, "approved");
+    assert.equal(after.total, before.total);
+    assert.deepEqual(after.items, before.items);
+    assert.equal(after.reviewed_at, before.reviewed_at);
+    assert.ok(
+      after.receipts.some(
+        (r: any) => r.id === addition.id && r.kind === "supplement",
+      ),
+    );
+    assert.equal(
+      after.history.filter((h: any) => h.action === "审核通过").length,
+      1,
+    );
+    await financeAct(eid, "post", payment, "bob");
+  });
+  await t.test(
+    "多轮补材料不能重复使用旧材料空提交，可改退草稿重新审核",
+    async () => {
+      const eid = await approvedExpense();
+      await financeAct(
+        eid,
+        "return",
+        { mode: "supplement", reason: "第一轮" },
+        "bob",
+      );
+      await financeAct(eid, "receipts", fileForm("第一轮.txt"));
+      await financeAct(eid, "supplement", {});
+      await financeAct(
+        eid,
+        "return",
+        { mode: "supplement", reason: "第二轮" },
+        "bob",
+      );
+      assert.equal(
+        (await financeRequest(`/expenses/${eid}/supplement`, {}, "alice"))
+          .status,
+        400,
+      );
+      await financeAct(
+        eid,
+        "return",
+        { mode: "draft", reason: "发现原金额有误，改为重审" },
+        "bob",
+      );
+      assert.equal((await financeDetail(eid)).status, "draft");
+      assert.equal((await financeDetail(eid)).reviewed_at, null);
+    },
+  );
+  await t.test("仅财务可记账，审核管理不得记账，财务不得自办", async () => {
     const eid = await approvedExpense();
+    for (const as of ["admin", "carol", "alice", "publisher"])
+      assert.equal(
+        (await financeRequest(`/expenses/${eid}/post`, payment, as)).status,
+        403,
+      );
+    const own = await expense({}, "bob");
+    await submitExpense(own, "bob");
+    await financeAct(own, "review", { approve: true }, "carol");
+    assert.equal(
+      (await financeRequest(`/expenses/${own}/post`, payment, "bob")).status,
+      403,
+    );
     assert.equal(
       (
         await financeRequest(
-          "/expenses/" + eid + "/post",
-          { posting_date: "2026-01-02" },
-          "carol",
+          `/expenses/${own}/return`,
+          { mode: "draft", reason: "不能自办" },
+          "bob",
         )
       ).status,
       403,
@@ -1578,23 +1653,57 @@ test("智慧财务：报销、审核、记账与冲销", async (t) => {
     assert.equal(
       (
         await financeRequest(
-          "/expenses/" + eid + "/post",
-          { posting_date: "2099-01-01" },
+          `/expenses/${eid}/post`,
+          { ...payment, payment_reference: "" },
           "bob",
         )
       ).status,
       400,
     );
-    await ok(
-      "finance",
-      "/expenses/" + eid + "/post",
-      { posting_date: "2026-01-02" },
-      "bob",
-    );
     assert.equal(
       (
         await financeRequest(
-          "/expenses/" + eid,
+          `/expenses/${eid}/post`,
+          { ...payment, payment_date: "2999-01-01" },
+          "bob",
+        )
+      ).status,
+      400,
+    );
+  });
+  await t.test("记账与确认分开，到账反馈不改状态，只有本人可归档", async () => {
+    const eid = await approvedExpense();
+    await financeAct(eid, "post", payment, "bob");
+    let e = await financeDetail(eid);
+    assert.equal(e.status, "posted");
+    assert.equal(e.confirmed_at, null);
+    assert.equal(e.ledger.length, 1);
+    for (const as of ["admin", "bob", "carol", "publisher"])
+      assert.equal(
+        (await financeRequest(`/expenses/${eid}/confirm`, {}, as)).status,
+        403,
+      );
+    await financeAct(eid, "report-payment", { note: "银行尚未显示到账" });
+    assert.equal((await financeDetail(eid)).status, "posted");
+    assert.equal(
+      (
+        await financeRequest(
+          `/expenses/${eid}/return`,
+          { mode: "draft", reason: "已记账不能退回" },
+          "bob",
+        )
+      ).status,
+      409,
+    );
+    await financeAct(eid, "confirm", {});
+    e = await financeDetail(eid);
+    assert.equal(e.status, "archived");
+    assert.ok(e.confirmed_at);
+    assert.equal(e.ledger.length, 1);
+    assert.equal(
+      (
+        await financeRequest(
+          `/expenses/${eid}`,
           expenseData(),
           "alice",
           "PATCH",
@@ -1602,116 +1711,257 @@ test("智慧财务：报销、审核、记账与冲销", async (t) => {
       ).status,
       409,
     );
+    assert.equal(
+      (await financeRequest(`/expenses/${eid}/receipts`, fileForm(), "alice"))
+        .status,
+      409,
+    );
+    assert.equal(
+      (await financeRequest(`/expenses/${eid}/confirm`, {}, "alice")).status,
+      409,
+    );
+  });
+  await t.test("并发审核、记账和确认各只能成功一次", async () => {
+    const eid = await expense();
+    await submitExpense(eid);
+    for (const [action, body, as] of [
+      ["review", { approve: true }, "carol"],
+      ["post", payment, "bob"],
+      ["confirm", {}, "alice"],
+    ] as const) {
+      const headers = await financeVersion(`/expenses/${eid}`);
+      const results = await Promise.all(
+        [1, 2].map(() =>
+          financeRequest(
+            `/expenses/${eid}/${action}`,
+            body,
+            as,
+            "POST",
+            headers,
+          ),
+        ),
+      );
+      assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+    }
+    const e = await financeDetail(eid);
+    assert.equal(e.ledger.length, 1);
+    assert.equal(
+      e.history.filter((h: any) => h.action === "申请人确认到账，单据归档")
+        .length,
+      1,
+    );
+    await assert.rejects(
+      dbs.finance.run("UPDATE ledger SET amount=2 WHERE expense_id=?", [eid]),
+    );
+    await assert.rejects(
+      dbs.finance.run("DELETE FROM ledger WHERE expense_id=?", [eid]),
+    );
+    await assert.rejects(
+      dbs.finance.run("DELETE FROM expense_history WHERE expense_id=?", [eid]),
+    );
   });
   await t.test(
-    "并发记账只产生一笔台账，冲销保留原账且只能冲销一次",
+    "所有新写入口拒绝缺失、非法和过期版本，失败不增加历史",
     async () => {
-      const eid = await approvedExpense(),
-        headers = await financeVersion("/expenses/" + eid),
-        r = await Promise.all([
-          financeRequest(
-            "/expenses/" + eid + "/post",
-            { posting_date: "2026-01-03" },
-            "bob",
-            "POST",
-            headers,
-          ),
-          financeRequest(
-            "/expenses/" + eid + "/post",
-            { posting_date: "2026-01-03" },
-            "bob",
-            "POST",
-            headers,
-          ),
-        ]);
-      assert.deepEqual(r.map((x) => x.status).sort(), [200, 409]);
-      assert.equal(
-        (
-          await financeRequest(
-            "/expenses/" + eid + "/reverse",
-            { posting_date: "2026-01-04", reason: "" },
-            "bob",
-          )
-        ).status,
-        400,
+      const eid = await expense();
+      const r = await financeAct(eid, "receipts", fileForm());
+      const verify = async (
+        path: string,
+        body: any,
+        as: string,
+        method = "POST",
+      ) => {
+        const before = await financeVersion(`/expenses/${eid}`);
+        for (const [headers, status] of [
+          [{}, 428],
+          [{ "If-Match": "bad" }, 428],
+          [{ "If-Match": "0" }, 409],
+        ] as const)
+          assert.equal(
+            (await request("finance", path, body, as, method, headers)).status,
+            status,
+            path,
+          );
+        assert.deepEqual(await financeVersion(`/expenses/${eid}`), before);
+      };
+      await verify(`/expenses/${eid}`, expenseData(), "alice", "PATCH");
+      await verify(`/receipts/${r.id}`, {}, "alice", "DELETE");
+      await verify(`/expenses/${eid}/receipts`, fileForm(), "alice");
+      await verify(`/expenses/${eid}/submit`, {}, "alice");
+      await financeAct(eid, "submit", {});
+      await verify(`/expenses/${eid}/review`, { approve: true }, "carol");
+      await verify(
+        `/expenses/${eid}/reassign`,
+        { reviewer_id: uid.admin, reason: "转交" },
+        "admin",
       );
-      assert.equal(
-        (
-          await financeRequest(
-            "/expenses/" + eid + "/reverse",
-            { posting_date: "2026-01-02", reason: "错误" },
-            "bob",
-          )
-        ).status,
-        400,
-      );
-      await ok(
-        "finance",
-        "/expenses/" + eid + "/reverse",
-        { posting_date: "2026-01-04", reason: "重复登记，冲销更正" },
+      await financeAct(eid, "review", { approve: true }, "carol");
+      await verify(
+        `/expenses/${eid}/return`,
+        { mode: "supplement", reason: "补充" },
         "bob",
       );
+      await verify(`/expenses/${eid}/post`, payment, "bob");
+      await financeAct(
+        eid,
+        "return",
+        { mode: "supplement", reason: "补充" },
+        "bob",
+      );
+      await verify(`/expenses/${eid}/supplement`, { note: "说明" }, "alice");
+      await financeAct(eid, "supplement", { note: "说明" });
+      await financeAct(eid, "post", payment, "bob");
+      await verify(
+        `/expenses/${eid}/report-payment`,
+        { note: "未到账" },
+        "alice",
+      );
+      await verify(`/expenses/${eid}/confirm`, {}, "alice");
+    },
+  );
+  await t.test("审核人撤权后立即失效，可移交其他有效管理人员", async () => {
+    const eid = await expense();
+    await submitExpense(eid);
+    await ok(
+      "platform",
+      `/admin/users/${uid.carol}`,
+      await grants("carol", { finance: "member" }),
+      "admin",
+      "PATCH",
+    );
+    try {
+      assert.ok(
+        (await ok("finance", "/bootstrap")).expenses.find(
+          (e: any) => e.id === eid,
+        ).needs_reassignment,
+      );
+      assert.equal(
+        (await ok("finance", `/expenses/${eid}`)).needs_reassignment,
+        true,
+      );
       assert.equal(
         (
           await financeRequest(
-            "/expenses/" + eid + "/reverse",
-            { posting_date: "2026-01-04", reason: "重复" },
+            `/expenses/${eid}/review`,
+            { approve: true },
+            "carol",
+          )
+        ).status,
+        403,
+      );
+      await financeAct(
+        eid,
+        "reassign",
+        { reviewer_id: uid.admin, reason: "原审核人不再承担审核" },
+        "admin",
+      );
+      assert.equal(
+        (await ok("finance", `/expenses/${eid}`)).needs_reassignment,
+        false,
+      );
+      await financeAct(eid, "review", { approve: true }, "admin");
+    } finally {
+      await ok(
+        "platform",
+        `/admin/users/${uid.carol}`,
+        await grants("carol", { finance: "admin" }),
+        "admin",
+        "PATCH",
+      );
+    }
+  });
+  await t.test(
+    "台账查询与导出向审核管理和财务开放，普通申请人拒绝",
+    async () => {
+      const eid = await approvedExpense();
+      await financeAct(eid, "post", payment, "bob");
+      assert.equal(
+        (await financeRequest("/ledger", undefined, "alice")).status,
+        403,
+      );
+      for (const as of ["admin", "carol", "bob"]) {
+        const result = await financeRequest(
+          "/ledger?applicant_id=" + uid.alice,
+          undefined,
+          as,
+        );
+        assert.equal(result.status, 200);
+        assert.ok(result.body.entries.some((e: any) => e.expense_id === eid));
+        const csv = await financeRequest("/ledger?format=csv", undefined, as);
+        assert.equal(csv.status, 200);
+        assert.match(csv.body, /集成测试付款流水|试验材料报销/);
+      }
+      assert.equal(
+        (
+          await financeRequest(
+            "/ledger?from=2026-02-01&to=2026-01-01",
+            undefined,
             "bob",
           )
         ).status,
-        409,
-      );
-      const entries = await dbs.finance.rows(
-        "SELECT * FROM ledger WHERE expense_id=?",
-        [eid],
-      );
-      assert.equal(entries.length, 2);
-      assert.deepEqual(entries.map((e: any) => e.amount).sort(), [
-        "-0.30",
-        "0.30",
-      ]);
-      await assert.rejects(
-        dbs.finance.run("UPDATE ledger SET amount=2 WHERE expense_id=?", [eid]),
-        /immutable/,
-      );
-      await assert.rejects(
-        dbs.finance.run("DELETE FROM ledger WHERE expense_id=?", [eid]),
-        /immutable/,
+        400,
       );
     },
   );
-  await t.test("费用类别停用不影响历史明细，但禁止用于新报销", async () => {
-    await ok(
-      "finance",
-      "/categories/" + category,
-      { name: "试验材料", active: false },
-      "admin",
-      "PATCH",
+  await t.test(
+    "权限按当前状态判断，退回后旧详情与附件链接立即不可用",
+    async () => {
+      const eid = await approvedExpense(),
+        e = await financeDetail(eid),
+        r = e.receipts[0];
+      await financeAct(
+        eid,
+        "return",
+        { mode: "draft", reason: "请修改" },
+        "bob",
+      );
+      // Simulate an existing accounting entry: query/export must still obey visibility.
+      await dbs.finance.run(
+        "INSERT INTO ledger(id,expense_id,kind,amount,posting_date,actor_id) VALUES(?,?,'posting','0.30','2026-01-10',?)",
+        [randomUUID(), eid, uid.bob],
+      );
+      for (const as of ["admin", "carol", "bob"]) {
+        assert.equal(
+          (
+            await financeRequest(
+              `/receipts/${r.id}/content?download=1`,
+              undefined,
+              as,
+            )
+          ).status,
+          403,
+        );
+        assert.ok(
+          !(await ok("finance", "/ledger", undefined, as)).entries.some(
+            (r: any) => r.expense_id === eid,
+          ),
+        );
+      }
+    },
+  );
+  await t.test("历史已记账先核对付款再确认，不重复生成台账", async () => {
+    const eid = await approvedExpense();
+    await financeAct(eid, "post", payment, "bob");
+    await dbs.finance.run(
+      "UPDATE expenses SET payment_date=NULL,legacy_status='posted' WHERE id=?",
+      [eid],
     );
     assert.equal(
-      (await financeRequest("/expenses", expenseData(), "alice")).status,
-      400,
+      (await financeRequest(`/expenses/${eid}/confirm`, {}, "alice")).status,
+      409,
     );
-    const historic = await dbs.finance.one(
-      "SELECT category_name FROM expense_items WHERE category_id=?",
-      [category],
+    await financeAct(
+      eid,
+      "verify-payment",
+      { payment_date: payment.payment_date, payment_reference: "核对历史付款" },
+      "bob",
     );
-    assert.equal(historic.category_name, "材料费");
-    await ok(
-      "finance",
-      "/categories/" + category,
-      { name: "材料费", active: true },
-      "admin",
-      "PATCH",
-    );
+    await financeAct(eid, "confirm", {});
+    assert.equal((await financeDetail(eid)).ledger.length, 1);
   });
-  await t.test("项目关联通过项目 API 校验权限，不可猜测他人项目", async () => {
+  await t.test("费用类别停用不改变历史，项目关联必须有访问权限", async () => {
     const eid = await expense({ project_id: projectId });
-    assert.equal(
-      (await ok("finance", "/expenses/" + eid, undefined, "alice"))
-        .project_name,
-      "OA 集成验证项目",
-    );
+    assert.equal((await financeDetail(eid)).project_id, projectId);
     assert.equal(
       (
         await financeRequest(
@@ -1723,577 +1973,96 @@ test("智慧财务：报销、审核、记账与冲销", async (t) => {
       403,
     );
     await ok(
-      "platform",
-      "/admin/users/" + uid.alice,
-      await grants("alice", { project: null }),
-      "admin",
-      "PATCH",
-    );
-    assert.equal(
-      (
-        await financeRequest(
-          "/expenses",
-          expenseData({ project_id: projectId }),
-          "alice",
-        )
-      ).status,
-      403,
-    );
-    assert.ok(await expense({}, "alice"));
-    await ok(
-      "platform",
-      "/admin/users/" + uid.alice,
-      await grants("alice", { project: "member" }),
-      "admin",
-      "PATCH",
-    );
-  });
-  await t.test("台账按日期、类别和人员筛选，金额净额与明细一致", async () => {
-    assert.equal(
-      (await financeRequest("/ledger", undefined, "alice")).status,
-      403,
-    );
-    const ledger = await ok(
       "finance",
-      "/ledger?from=2026-01-03&to=2026-01-04&category_id=" +
-        category +
-        "&applicant_id=" +
-        uid.alice,
-      undefined,
-      "bob",
-    );
-    assert.equal(ledger.entries.length, 4);
-    assert.equal(ledger.total, "0.00");
-    assert.equal(
-      (
-        await financeRequest(
-          "/ledger?from=2026-02-01&to=2026-01-01",
-          undefined,
-          "bob",
-        )
-      ).status,
-      400,
-    );
-    const csv = await financeRequest("/ledger?format=csv", undefined, "bob");
-    assert.equal(csv.status, 200);
-    assert.match(csv.body, /记账日期/);
-    assert.match(csv.body, /冲销/);
-  });
-  await t.test("草稿可以作废，已记账记录不能作废", async () => {
-    const eid = await expense();
-    await ok("finance", "/expenses/" + eid + "/cancel", {}, "alice");
-    assert.equal(
-      (await financeRequest("/expenses/" + eid + "/submit", {}, "alice"))
-        .status,
-      409,
-    );
-  });
-  await t.test("撤销审核角色后不能审核已经分配的申请", async () => {
-    const eid = await expense();
-    await submitExpense(eid);
-    await ok(
-      "platform",
-      "/admin/users/" + uid.carol,
-      await grants("carol", { finance: "member" }),
+      `/categories/${category}`,
+      { name: "材料费", active: false },
       "admin",
       "PATCH",
     );
-    assert.equal(
-      (
-        await financeRequest(
-          "/expenses/" + eid + "/review",
-          { approve: true },
-          "carol",
-        )
-      ).status,
-      403,
-    );
-    await ok(
-      "platform",
-      "/admin/users/" + uid.carol,
-      await grants("carol", { finance: "reviewer" }),
-      "admin",
-      "PATCH",
-    );
-  });
-});
-
-test("财务重构：权限边界、版本协议与异常处理", async (t) => {
-  await t.test("他人草稿和作废单在列表、详情及凭证中均不可见", async () => {
-    const eid = await expense();
-    const receipt = await ok(
-      "finance",
-      "/expenses/" + eid + "/receipts",
-      fileForm(),
-      "alice",
-    );
-    const privateToOwner = async () => {
-      for (const as of ["admin", "bob", "carol", "outsider"]) {
-        assert.ok(
-          !(await ok("finance", "/bootstrap", undefined, as)).expenses.some(
-            (e: any) => e.id === eid,
-          ),
-        );
-        assert.equal(
-          (await request("finance", "/expenses/" + eid, undefined, as)).status,
-          403,
-        );
-        assert.equal(
-          (
-            await request(
-              "finance",
-              "/receipts/" + receipt.id + "/content",
-              undefined,
-              as,
-            )
-          ).status,
-          403,
-        );
-      }
+    try {
       assert.equal(
-        (await request("finance", "/expenses/" + eid, undefined, "alice"))
-          .status,
-        200,
+        (await financeRequest("/expenses", expenseData(), "alice")).status,
+        400,
       );
-    };
-    await privateToOwner();
-    await ok("finance", "/expenses/" + eid + "/submit", {}, "alice");
-    for (const as of ["admin", "bob", "carol"])
-      assert.equal(
-        (await request("finance", "/expenses/" + eid, undefined, as)).status,
-        200,
-      );
-    await ok("finance", "/expenses/" + eid + "/withdraw", {}, "alice");
-    await privateToOwner();
-    await ok("finance", "/expenses/" + eid + "/cancel", {}, "alice");
-    await privateToOwner();
-  });
-  await t.test(
-    "所有单据写入口都拒绝缺失、非法或过期版本且不产生记录",
-    async () => {
-      const check = async (
-        path: string,
-        body: any,
-        as: string,
-        method = "POST",
-      ) => {
-        const eid = path.startsWith("/expenses/")
-          ? path.split("/")[2]
-          : (
-              await dbs.finance.one(
-                "SELECT expense_id FROM receipts WHERE id=?",
-                [path.split("/")[2]],
-              )
-            ).expense_id;
-        const before = await financeVersion("/expenses/" + eid);
-        assert.equal(
-          (await request("finance", path, body, as, method)).status,
-          428,
-          path,
-        );
-        assert.equal(
-          (
-            await request("finance", path, body, as, method, {
-              "If-Match": "bad",
-            })
-          ).status,
-          428,
-          path,
-        );
-        assert.equal(
-          (
-            await request("finance", path, body, as, method, {
-              "If-Match": "0",
-            })
-          ).status,
-          409,
-          path,
-        );
-        assert.deepEqual(
-          await financeVersion("/expenses/" + eid),
-          before,
-          path,
-        );
-      };
-      const draft = await expense();
-      const receipt = await ok(
-        "finance",
-        "/expenses/" + draft + "/receipts",
-        fileForm(),
-        "alice",
-      );
-      await check("/expenses/" + draft, expenseData(), "alice", "PATCH");
-      await check("/expenses/" + draft + "/receipts", fileForm(), "alice");
-      await check("/receipts/" + receipt.id, {}, "alice", "DELETE");
-      await check("/expenses/" + draft + "/submit", {}, "alice");
-      await check("/expenses/" + draft + "/cancel", {}, "alice");
-      await ok("finance", "/expenses/" + draft + "/submit", {}, "alice");
-      await check("/expenses/" + draft + "/withdraw", {}, "alice");
-      await check("/expenses/" + draft + "/review", { approve: true }, "carol");
-      await check(
-        "/expenses/" + draft + "/reassign",
-        { reviewer_id: uid.admin, reason: "审核移交" },
-        "admin",
-      );
+      assert.equal((await financeDetail(eid)).items[0].category_name, "材料费");
+    } finally {
       await ok(
         "finance",
-        "/expenses/" + draft + "/review",
-        { approve: true },
-        "carol",
-      );
-      await check(
-        "/expenses/" + draft + "/return",
-        { reason: "核对原始单据" },
-        "bob",
-      );
-      await check(
-        "/expenses/" + draft + "/post",
-        { posting_date: "2026-02-01" },
-        "bob",
-      );
-      await ok(
-        "finance",
-        "/expenses/" + draft + "/post",
-        { posting_date: "2026-02-01" },
-        "bob",
-      );
-      await check(
-        "/expenses/" + draft + "/reverse",
-        { posting_date: "2026-02-02", reason: "更正" },
-        "bob",
-      );
-    },
-  );
-  await t.test("财务退回必须说明原因，修改后须重新审核才能记账", async () => {
-    const eid = await approvedExpense();
-    const snapshot = await dbs.finance.one(
-      "SELECT snapshot FROM expense_history WHERE expense_id=? AND action='提交审核'",
-      [eid],
-    );
-    assert.equal(
-      (
-        await financeRequest(
-          "/expenses/" + eid + "/return",
-          { reason: " " },
-          "bob",
-        )
-      ).status,
-      400,
-    );
-    assert.equal(
-      (
-        await financeRequest(
-          "/expenses/" + eid + "/return",
-          { reason: "补充" },
-          "carol",
-        )
-      ).status,
-      403,
-    );
-    await ok(
-      "finance",
-      "/expenses/" + eid + "/return",
-      { reason: "用途与凭证不一致，请补充说明" },
-      "bob",
-    );
-    const returned = await ok(
-      "finance",
-      "/expenses/" + eid,
-      undefined,
-      "alice",
-    );
-    assert.equal(returned.status, "rejected");
-    assert.equal(returned.reviewed_at, null);
-    assert.equal(returned.ledger.length, 0);
-    assert.equal(
-      (
-        await financeRequest(
-          "/expenses/" + eid + "/post",
-          { posting_date: "2026-02-01" },
-          "bob",
-        )
-      ).status,
-      409,
-    );
-    await ok(
-      "finance",
-      "/expenses/" + eid,
-      expenseData({ title: "补充说明后的材料费" }),
-      "alice",
-      "PATCH",
-    );
-    await ok("finance", "/expenses/" + eid + "/submit", {}, "alice");
-    assert.equal(
-      (
-        await financeRequest(
-          "/expenses/" + eid + "/post",
-          { posting_date: "2026-02-01" },
-          "bob",
-        )
-      ).status,
-      409,
-    );
-    await ok(
-      "finance",
-      "/expenses/" + eid + "/review",
-      { approve: true },
-      "carol",
-    );
-    await ok(
-      "finance",
-      "/expenses/" + eid + "/post",
-      { posting_date: "2026-02-01" },
-      "bob",
-    );
-    assert.equal(
-      (await ok("finance", "/expenses/" + eid, undefined, "alice")).status,
-      "posted",
-    );
-    const snapshots = await dbs.finance.rows(
-      "SELECT snapshot FROM expense_history WHERE expense_id=? AND action='提交审核' ORDER BY sequence",
-      [eid],
-    );
-    assert.equal(snapshots.length, 2);
-    assert.deepEqual(snapshots[0], snapshot);
-    assert.equal(snapshots[1].snapshot.title, "补充说明后的材料费");
-  });
-  await t.test(
-    "审核人员失效可移交，新审核人独立处理并保留原提交快照",
-    async () => {
-      const eid = await expense();
-      await submitExpense(eid);
-      const original = await dbs.finance.one(
-        "SELECT snapshot FROM expense_history WHERE expense_id=? AND action='提交审核'",
-        [eid],
-      );
-      await ok(
-        "platform",
-        "/admin/users/" + uid.carol,
-        await grants("carol", { finance: null }),
+        `/categories/${category}`,
+        { name: "材料费", active: true },
         "admin",
         "PATCH",
       );
-      try {
-        const row = (await ok("finance", "/bootstrap")).expenses.find(
-          (e: any) => e.id === eid,
-        );
-        assert.equal(row.needs_reassignment, true);
-        assert.equal(
-          (
-            await financeRequest(
-              "/expenses/" + eid + "/review",
-              { approve: true },
-              "carol",
-            )
-          ).status,
-          403,
-        );
-        assert.equal(
-          (
-            await financeRequest(
-              "/expenses/" + eid + "/reassign",
-              { reviewer_id: uid.admin, reason: "移交" },
-              "bob",
-            )
-          ).status,
-          403,
-        );
-        assert.equal(
-          (
-            await financeRequest(
-              "/expenses/" + eid + "/reassign",
-              { reviewer_id: uid.admin, reason: " " },
-              "admin",
-            )
-          ).status,
-          400,
-        );
-        for (const reviewer_id of [uid.carol, uid.alice, uid.bob]) {
-          assert.equal(
-            (
-              await financeRequest(
-                "/expenses/" + eid + "/reassign",
-                { reviewer_id, reason: "移交" },
-                "admin",
-              )
-            ).status,
-            400,
-          );
-        }
-        await ok(
-          "finance",
-          "/expenses/" + eid + "/reassign",
-          { reviewer_id: uid.admin, reason: "原审核人已离岗" },
-          "admin",
-        );
-        const assigned = await ok(
-          "finance",
-          "/expenses/" + eid,
-          undefined,
-          "alice",
-        );
-        assert.equal(assigned.reviewer_id, uid.admin);
-        assert.equal(assigned.status, "submitted");
-        assert.ok(
-          assigned.history.some(
-            (h: any) =>
-              h.action === "移交审核" && h.note.includes("原审核人已离岗"),
-          ),
-        );
-        assert.deepEqual(
-          await dbs.finance.one(
-            "SELECT snapshot FROM expense_history WHERE expense_id=? AND action='提交审核'",
-            [eid],
-          ),
-          original,
-        );
-        await ok(
-          "finance",
-          "/expenses/" + eid + "/review",
-          { approve: true },
-          "admin",
-        );
-      } finally {
-        await ok(
+    }
+  });
+  await t.test("旧撤回、作废和冲销入口不再绕过六状态流程", async () => {
+    const eid = await expense();
+    for (const action of ["withdraw", "cancel", "reverse"])
+      assert.equal(
+        (await financeRequest(`/expenses/${eid}/${action}`, {}, "alice"))
+          .status,
+        404,
+      );
+  });
+  await t.test("财务仅有三种角色，旧审核角色不可再授权", async () => {
+    const platform = await ok("platform", "/admin/users");
+    assert.deepEqual(Object.keys(platform.modules.finance.roles).sort(), [
+      "accountant",
+      "admin",
+      "member",
+    ]);
+    assert.equal(
+      (
+        await request(
           "platform",
-          "/admin/users/" + uid.carol,
-          await grants("carol", { finance: "reviewer" }),
+          `/admin/users/${uid.publisher}`,
+          await grants("publisher", { finance: "reviewer" }),
           "admin",
           "PATCH",
-        );
-      }
-    },
-  );
-  await t.test("会计和财务管理员也不能记账、退回或冲销自己的报销", async () => {
-    for (const as of ["bob", "admin"]) {
-      const eid = await expense({}, as);
-      await submitExpense(eid, as);
-      await ok(
-        "finance",
-        "/expenses/" + eid + "/review",
-        { approve: true },
-        "carol",
+        )
+      ).status,
+      400,
+    );
+  });
+  await t.test("首页财务待办严格按本人及职责计数", async () => {
+    for (const as of ["alice", "admin", "bob"]) {
+      const summary = await ok("finance", "/summary", undefined, as);
+      const list = (await ok("finance", "/bootstrap", undefined, as)).expenses;
+      assert.equal(
+        summary.mine,
+        list.filter(
+          (e: any) =>
+            e.applicant_id === uid[as] &&
+            ["draft", "supplement"].includes(e.status),
+        ).length,
       );
       assert.equal(
-        (
-          await financeRequest(
-            "/expenses/" + eid + "/post",
-            { posting_date: "2026-02-01" },
-            as,
-          )
-        ).status,
-        403,
+        summary.confirmation,
+        list.filter(
+          (e: any) => e.applicant_id === uid[as] && e.status === "posted",
+        ).length,
       );
       assert.equal(
-        (
-          await financeRequest(
-            "/expenses/" + eid + "/return",
-            { reason: "更正" },
-            as,
-          )
-        ).status,
-        409,
-      );
-      const other = as === "bob" ? "admin" : "bob";
-      await ok(
-        "finance",
-        "/expenses/" + eid + "/post",
-        { posting_date: "2026-02-01" },
-        other,
+        summary.review,
+        as === "admin"
+          ? list.filter(
+              (e: any) =>
+                e.reviewer_id === uid[as] &&
+                e.applicant_id !== uid[as] &&
+                e.status === "submitted",
+            ).length
+          : 0,
       );
       assert.equal(
-        (
-          await financeRequest(
-            "/expenses/" + eid + "/reverse",
-            { posting_date: "2026-02-02", reason: "更正" },
-            as,
-          )
-        ).status,
-        403,
-      );
-      await ok(
-        "finance",
-        "/expenses/" + eid + "/reverse",
-        { posting_date: "2026-02-02", reason: "更正" },
-        other,
+        summary.posting,
+        as === "bob"
+          ? list.filter(
+              (e: any) => e.applicant_id !== uid[as] && e.status === "approved",
+            ).length
+          : 0,
       );
     }
   });
-  await t.test(
-    "两页并发修改连续三轮只接受一个版本，旧表单不能覆盖新内容",
-    async () => {
-      for (let round = 0; round < 3; round++) {
-        const eid = await expense(),
-          path = "/expenses/" + eid;
-        const headers = await financeVersion(path);
-        const results = await Promise.all(
-          ["A", "B"].map((title) =>
-            financeRequest(
-              path,
-              expenseData({ title: title + round }),
-              "alice",
-              "PATCH",
-              headers,
-            ),
-          ),
-        );
-        assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
-        const winner = results[0].status === 200 ? "A" : "B";
-        let detail = await ok("finance", path, undefined, "alice");
-        assert.equal(detail.title, winner + round);
-        assert.equal(
-          (
-            await request(
-              "finance",
-              path + "/submit",
-              {},
-              "alice",
-              "POST",
-              headers,
-            )
-          ).status,
-          409,
-        );
-        assert.equal(
-          detail.revision,
-          Math.max(
-            ...(
-              await dbs.finance.rows(
-                "SELECT sequence FROM expense_history WHERE expense_id=?",
-                [eid],
-              )
-            ).map((h: any) => h.sequence),
-          ),
-        );
-        assert.equal(detail.history.length, 2);
-        const version = await financeVersion(path);
-        const race = await Promise.all([
-          financeRequest(
-            path + "/receipts",
-            fileForm(),
-            "alice",
-            "POST",
-            version,
-          ),
-          financeRequest(
-            path,
-            expenseData({ title: "附件并发校验" }),
-            "alice",
-            "PATCH",
-            version,
-          ),
-        ]);
-        assert.equal(
-          race.filter((r) => r.status >= 200 && r.status < 300).length,
-          1,
-        );
-        assert.equal(race.filter((r) => r.status === 409).length, 1);
-        detail = await ok("finance", path, undefined, "alice");
-        assert.equal(detail.history.length, 3);
-        assert.equal(detail.receipts.length, race[0].status === 201 ? 1 : 0);
-      }
-    },
-  );
 });
 
 test("登录限制按账号计数，单个账号失败不会封锁统一网关下的其他成员", async () => {

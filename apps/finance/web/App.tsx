@@ -1,16 +1,24 @@
 import { SectionNav } from "../../../packages/web/AppShell";
-import { financeViews, expenseActions } from "../shared/policy";
-import React, { useState, useEffect } from "react";
+import {
+  financeViews,
+  expenseActions,
+  expenseStates,
+  canReadCompanyExpense,
+} from "../shared/policy";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Plus,
   Search,
   FileText,
   Wallet,
-  Upload,
   Trash2,
   ArrowUpRight,
   Settings2,
   Download as DownloadIcon,
+  CheckCircle2,
+  Clock3,
+  ClipboardCheck,
+  Paperclip,
 } from "lucide-react";
 import {
   useModule,
@@ -27,203 +35,226 @@ import {
 } from "../../../packages/web/ui";
 import {
   api,
-  mutate,
   today,
   amount,
   dateLabel,
   bytes,
+  native,
 } from "../../../packages/web/api";
 import "../../../packages/web/styles.css";
-const status: Record<string, [string, string]> = {
-  draft: ["草稿", "neutral"],
-  submitted: ["待审核", "blue"],
-  rejected: ["已退回", "red"],
-  approved: ["待记账", "amber"],
-  posted: ["已记账", "green"],
-  reversed: ["已冲销", "neutral"],
-  cancelled: ["已作废", "neutral"],
-};
+import "./styles.css";
+const status = Object.fromEntries(
+  Object.entries(expenseStates).map(([k, v]) => [k, [v.label, v.tone]]),
+);
+const nextPerson = (e: any) =>
+  ["draft", "supplement", "posted"].includes(e.status)
+    ? e.applicant_id
+    : e.status === "submitted"
+      ? e.reviewer_id
+      : null;
 export default function App() {
   const state = useModule("finance"),
     { data, act } = state;
-  const [tab, setTab] = useState(""),
+  const initialQuery = new URLSearchParams(
+    native ? location.hash.split("?")[1] : location.search,
+  );
+  const [tab, setTab] = useState(initialQuery.get("view") || ""),
     [query, setQuery] = useState(""),
-    [filter, setFilter] = useState(""),
+    [filter, setFilter] = useState(initialQuery.get("status") || ""),
     [edit, setEdit] = useState<any>(undefined),
     [detail, setDetail] = useState<any>(null),
     [action, setAction] = useState(""),
     [preview, setPreview] = useState<any>(null),
     [categories, setCategories] = useState(false),
-    [error, setError] = useState("");
-  const [page, setPage] = useState(1);
-  const views = financeViews(data?.user.role || "member");
-  const activeTab = views.some((v) => v.id === tab) ? tab : views[0].id;
-  useEffect(() => {
-    setPage(1);
-  }, [activeTab, query, filter]);
-  useEffect(() => {
-    setDetail(null);
-    setEdit(undefined);
-    setAction("");
-    setPreview(null);
-    setCategories(false);
-  }, [data?.user.id, data?.user.role]);
-  const uid = data?.user.id;
+    [error, setError] = useState(""),
+    [page, setPage] = useState(1);
+  const sequence = useRef(0);
+  const previousIdentity = useRef<string | null>(null);
+  const views = financeViews(data?.user.role || "member"),
+    activeTab = views.some((v) => v.id === tab) ? tab : views[0].id;
+  const uid = data?.user.id,
+    role = data?.user.role;
   const expenses = data?.expenses || [],
     mine = expenses.filter((e: any) => e.applicant_id === uid),
-    pendingReview = expenses.filter(
-      (e: any) => e.reviewer_id === uid && e.status === "submitted",
-    ),
-    pendingPost = expenses.filter(
-      (e: any) => e.status === "approved" && e.applicant_id !== uid,
-    );
-  const visible = (
+    company = expenses.filter((e: any) => canReadCompanyExpense(data.user, e));
+  const pendingReview = company.filter(
+    (e: any) =>
+      e.reviewer_id === uid &&
+      e.applicant_id !== uid &&
+      e.status === "submitted",
+  );
+  const pendingPost = company.filter(
+    (e: any) => e.applicant_id !== uid && e.status === "approved",
+  );
+  const source =
     activeTab === "mine"
       ? mine
       : activeTab === "review"
         ? pendingReview
         : activeTab === "posting"
           ? pendingPost
-          : activeTab === "reviewed"
-            ? expenses.filter(
-                (e: any) =>
-                  e.reviewer_id === uid &&
-                  !["draft", "submitted", "cancelled"].includes(e.status),
-              )
-            : expenses.filter(
-                (e: any) => !["draft", "cancelled"].includes(e.status),
-              )
-  ).filter(
+          : activeTab === "supplement"
+            ? company.filter((e: any) => e.status === "supplement")
+            : activeTab === "confirmation"
+              ? company.filter((e: any) => e.status === "posted")
+              : company;
+  const person = (id: string) =>
+    data?.users.find((u: any) => u.id === id)?.name || "成员";
+  const visible = source.filter(
     (e: any) =>
-      (!filter ||
-        (filter === "transfer"
-          ? e.needs_reassignment
-          : filter === "editable"
-            ? ["draft", "rejected"].includes(e.status)
-            : e.status === filter)) &&
-      (
-        e.title +
-        e.code +
-        e.project_name +
-        (data.users.find((u: any) => u.id === e.applicant_id)?.name || "")
-      )
+      (!filter || e.status === filter) &&
+      (e.title + e.code + e.project_name + person(e.applicant_id))
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
-  async function open(eid: string) {
+  const allowed = detail && data ? expenseActions(data.user, detail) : null;
+  async function open(id: string) {
+    const seq = ++sequence.current;
     try {
-      setError("");
-      setDetail(await api("finance", "/expenses/" + eid));
+      const value = await api("finance", "/expenses/" + id);
+      if (seq === sequence.current) {
+        setDetail(value);
+        setError("");
+      }
     } catch (e) {
-      setError((e as Error).message);
+      if (seq === sequence.current) {
+        setDetail(null);
+        setAction("");
+        setPreview(null);
+        setError((e as Error).message);
+      }
     }
   }
-  const allowed = detail && data ? expenseActions(data.user, detail) : null;
-  const ownEditable = allowed?.edit;
-  const role = data?.user.role;
-  const processed = expenses.filter(
-    (e: any) =>
-      e.reviewer_id === uid &&
-      !["draft", "submitted", "cancelled"].includes(e.status),
-  );
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, query, filter]);
+  useEffect(() => {
+    ++sequence.current;
+    setDetail(null);
+    setEdit(undefined);
+    setAction("");
+    setPreview(null);
+    setCategories(false);
+    if (previousIdentity.current && previousIdentity.current !== uid) {
+      setTab("");
+      setFilter("");
+      setQuery("");
+    }
+    previousIdentity.current = uid || null;
+    setError("");
+  }, [uid, role]);
+  useEffect(() => {
+    if (!detail || !data) return;
+    const latest = expenses.find((e: any) => e.id === detail.id);
+    if (!latest) {
+      ++sequence.current;
+      setDetail(null);
+      setAction("");
+      setPreview(null);
+    } else if (
+      latest.revision !== detail.revision &&
+      !action &&
+      edit === undefined
+    )
+      void open(detail.id);
+  }, [data]);
   const stats =
     role === "admin"
       ? [
+          ["待我审核", pendingReview.length, "review", "", ClipboardCheck],
           [
-            "待审核",
-            expenses.filter((e: any) => e.status === "submitted").length,
+            "待财务报销",
+            company.filter((e: any) => e.status === "approved").length,
             "all",
-            "submitted",
-          ],
-          ["待记账", pendingPost.length, "posting", ""],
-          [
-            "已记账金额",
-            "¥ " + totalOf(expenses.filter((e: any) => e.status === "posted")),
-            "ledger",
-            "",
+            "approved",
+            Wallet,
           ],
           [
-            "审核待移交",
-            expenses.filter((e: any) => e.needs_reassignment).length,
+            "待确认到账",
+            company.filter((e: any) => e.status === "posted").length,
             "all",
-            "transfer",
+            "posted",
+            Clock3,
+          ],
+          [
+            "已归档",
+            company.filter((e: any) => e.status === "archived").length,
+            "all",
+            "archived",
+            CheckCircle2,
           ],
         ]
-      : role === "reviewer"
+      : role === "accountant"
         ? [
-            ["待我审核", pendingReview.length, "review", ""],
-            ["已处理", processed.length, "reviewed", ""],
+            ["待财务报销", pendingPost.length, "posting", "", Wallet],
             [
-              "已退回",
-              processed.filter((e: any) => e.status === "rejected").length,
-              "reviewed",
-              "rejected",
+              "待补充材料",
+              company.filter((e: any) => e.status === "supplement").length,
+              "supplement",
+              "",
+              Paperclip,
             ],
-            ["我的报销", mine.length, "mine", ""],
+            [
+              "待确认到账",
+              company.filter((e: any) => e.status === "posted").length,
+              "confirmation",
+              "",
+              Clock3,
+            ],
+            [
+              "已归档",
+              company.filter((e: any) => e.status === "archived").length,
+              "all",
+              "archived",
+              CheckCircle2,
+            ],
           ]
-        : role === "accountant"
-          ? [
-              [
-                "待记账",
-                pendingPost.filter((e: any) => e.applicant_id !== uid).length,
-                "posting",
-                "",
-              ],
-              [
-                "已记账金额",
-                "¥ " +
-                  totalOf(expenses.filter((e: any) => e.status === "posted")),
-                "ledger",
-                "",
-              ],
-              [
-                "已冲销",
-                expenses.filter((e: any) => e.status === "reversed").length,
-                "all",
-                "reversed",
-              ],
-              ["我的报销", mine.length, "mine", ""],
-            ]
-          : [
-              [
-                "待完善",
-                mine.filter((e: any) =>
-                  ["draft", "rejected"].includes(e.status),
-                ).length,
-                "mine",
-                "editable",
-              ],
-              [
-                "待审核",
-                mine.filter((e: any) => e.status === "submitted").length,
-                "mine",
-                "submitted",
-              ],
-              [
-                "待记账",
-                mine.filter((e: any) => e.status === "approved").length,
-                "mine",
-                "approved",
-              ],
-              [
-                "已记账金额",
-                "¥ " + totalOf(mine.filter((e: any) => e.status === "posted")),
-                "mine",
-                "posted",
-              ],
-            ];
-  const pageCount = Math.max(1, Math.ceil(visible.length / 20));
-  const currentPage = Math.min(page, pageCount);
-  const pageItems = visible.slice((currentPage - 1) * 20, currentPage * 20);
-  const actOnDetail = (path: string, body: any = {}, method = "POST") =>
-    act(path, body, method, "已保存", { "If-Match": String(detail.revision) });
+        : [
+            [
+              "草稿",
+              mine.filter((e: any) => e.status === "draft").length,
+              "mine",
+              "draft",
+              FileText,
+            ],
+            [
+              "待补充材料",
+              mine.filter((e: any) => e.status === "supplement").length,
+              "mine",
+              "supplement",
+              Paperclip,
+            ],
+            [
+              "待确认到账",
+              mine.filter((e: any) => e.status === "posted").length,
+              "mine",
+              "posted",
+              Clock3,
+            ],
+            [
+              "已归档",
+              mine.filter((e: any) => e.status === "archived").length,
+              "mine",
+              "archived",
+              CheckCircle2,
+            ],
+          ];
+  const pageCount = Math.max(1, Math.ceil(visible.length / 20)),
+    currentPage = Math.min(page, pageCount),
+    pageItems = visible.slice((currentPage - 1) * 20, currentPage * 20);
+  const hint = (e: any) =>
+    e.legacy_status === "reversed"
+      ? "历史冲销记录，原台账已保留"
+      : e.status === "posted" && !e.payment_date
+        ? "历史已记账，待财务核对付款"
+        : (expenseStates as any)[e.status].hint;
   return (
     <ModuleFrame
       module="finance"
       state={state}
       actions={
         <>
-          {data?.user.role === "admin" && (
+          {role === "admin" && (
             <Button secondary onClick={() => setCategories(true)}>
               <Settings2 size={15} />
               费用类别
@@ -231,32 +262,53 @@ export default function App() {
           )}
           <Button onClick={() => setEdit(null)}>
             <Plus size={16} />
-            新建报销
+            新建申请
           </Button>
         </>
       }
     >
       {data && (
         <>
-          <div className="oa-stat-grid">
-            {stats.map(([label, value, target, statusFilter]) => (
+          <div className="finance-intro">
+            <div className="finance-intro-icon">
+              <Wallet size={22} />
+            </div>
+            <div>
+              <strong>
+                {role === "admin"
+                  ? "审核与管理"
+                  : role === "accountant"
+                    ? "报销与记账"
+                    : "我的报销申请"}
+              </strong>
+              <p>
+                {role === "admin"
+                  ? "处理指定审核任务，查看公司已提交申请与财务记录。"
+                  : role === "accountant"
+                    ? "办理审核通过的申请，跟进补充材料与到账确认。"
+                    : "提交申请、补充材料，在收到报销款后确认到账。"}
+              </p>
+            </div>
+            <span>申请 · 审核 · 报销 · 确认</span>
+          </div>
+          <div className="oa-stat-grid finance-stats">
+            {stats.map(([label, value, target, code, Icon]: any) => (
               <button
                 key={label}
                 className="oa-stat"
                 onClick={() => {
-                  setTab(String(target));
-                  setFilter(String(statusFilter));
+                  setTab(target);
+                  setFilter(code);
                   setQuery("");
                 }}
               >
-                <span>{label}</span>
-                <strong
-                  style={{
-                    fontSize: typeof value === "string" ? 23 : undefined,
-                  }}
-                >
+                <span>
+                  <Icon size={16} />
+                  {label}
+                </span>
+                <strong>
                   {value}
-                  {typeof value === "number" && <small>笔</small>}
+                  <small>笔</small>
                 </strong>
               </button>
             ))}
@@ -279,7 +331,7 @@ export default function App() {
             }}
           />
           {error && (
-            <div role="alert" className="oa-error">
+            <div className="oa-error" role="alert">
               {error}
             </div>
           )}
@@ -297,45 +349,46 @@ export default function App() {
                     onChange={(e) => setQuery(e.target.value)}
                   />
                 </div>
-                {["mine", "all", "reviewed"].includes(activeTab) && (
+                {["mine", "all"].includes(activeTab) && (
                   <select
                     aria-label="报销状态"
                     value={filter}
                     onChange={(e) => setFilter(e.target.value)}
                   >
                     <option value="">全部状态</option>
-                    {activeTab === "mine" && (
-                      <option value="editable">草稿与退回</option>
-                    )}
-                    {role === "admin" && activeTab === "all" && (
-                      <option value="transfer">审核待移交</option>
-                    )}
-                    {Object.entries(status)
+                    {Object.entries(expenseStates)
                       .filter(
                         ([v]) =>
                           activeTab === "mine" ||
-                          !["draft", "cancelled"].includes(v),
+                          (v !== "draft" &&
+                            (role !== "accountant" || v !== "submitted")),
                       )
-                      .map(([v, [label]]) => (
-                        <option value={v} key={v}>
-                          {label}
+                      .map(([v, s]) => (
+                        <option key={v} value={v}>
+                          {s.label}
                         </option>
                       ))}
                   </select>
                 )}
+                <span className="finance-scope">
+                  {activeTab === "mine"
+                    ? "仅本人申请 · 包含全部状态"
+                    : role === "admin"
+                      ? "公司范围 · 不包含草稿"
+                      : "公司范围 · 不包含草稿和待审核"}
+                </span>
               </div>
               <div className="oa-panel">
-                {visible.length ? (
+                {!!visible.length && (
                   <div className="oa-table-wrap oa-finance-table">
                     <table className="oa-table">
                       <thead>
                         <tr>
-                          <th>报销主题</th>
+                          <th>申请事项</th>
                           <th>申请人</th>
-                          <th>关联项目</th>
-                          <th style={{ textAlign: "right" }}>金额（元）</th>
-                          <th>状态</th>
-                          <th>更新日期</th>
+                          <th>金额（元）</th>
+                          <th>当前状态</th>
+                          <th>下一步</th>
                           <th />
                         </tr>
                       </thead>
@@ -344,43 +397,45 @@ export default function App() {
                           <tr key={e.id}>
                             <td>
                               <button
-                                className="oa-text-link"
-                                style={{ color: "#24364e" }}
+                                className="oa-text-link finance-title"
                                 onClick={() => void open(e.id)}
                               >
-                                <strong>{e.title}</strong>
+                                {e.title}
                               </button>
-                              <span className="oa-sub">{e.code}</span>
+                              <span className="oa-sub">
+                                {e.code}
+                                {e.project_name ? " · " + e.project_name : ""}
+                              </span>
                             </td>
-                            <td>
-                              {
-                                data.users.find(
-                                  (u: any) => u.id === e.applicant_id,
-                                )?.name
-                              }
-                            </td>
-                            <td className="oa-muted">
-                              {e.project_name || "—"}
-                            </td>
+                            <td>{person(e.applicant_id)}</td>
                             <td className="oa-money">{amount(e.total)}</td>
                             <td>
                               <Badge tone={status[e.status][1]}>
                                 {status[e.status][0]}
                               </Badge>
                             </td>
-                            <td className="oa-muted">
-                              {dateLabel(e.updated_at).slice(0, 10)}
+                            <td>
+                              <span>
+                                {e.status === "archived"
+                                  ? "流程已结束"
+                                  : e.status === "approved"
+                                    ? "财务人员"
+                                    : person(nextPerson(e))}
+                              </span>
+                              <span className="oa-sub">
+                                {e.needs_reassignment
+                                  ? "审核人失效，需移交"
+                                  : e.status === "draft" && e.return_reason
+                                    ? "退回修改后重新审核"
+                                    : hint(e)}
+                              </span>
                             </td>
                             <td>
                               <button
                                 className="oa-text-link"
                                 onClick={() => void open(e.id)}
                               >
-                                {activeTab === "review"
-                                  ? "审核"
-                                  : activeTab === "posting"
-                                    ? "记账"
-                                    : "查看"}
+                                查看
                                 <ArrowUpRight size={13} />
                               </button>
                             </td>
@@ -389,8 +444,17 @@ export default function App() {
                       </tbody>
                     </table>
                   </div>
-                ) : (
-                  <Empty>暂无报销记录</Empty>
+                )}
+                {!visible.length && (
+                  <Empty>
+                    {activeTab === "review"
+                      ? "暂无待你审核的申请"
+                      : activeTab === "posting"
+                        ? "暂无待办理的报销"
+                        : query || filter
+                          ? "没有符合筛选条件的申请"
+                          : "暂无申请记录"}
+                  </Empty>
                 )}
                 <div className="oa-finance-cards">
                   {pageItems.map((e: any) => (
@@ -407,19 +471,14 @@ export default function App() {
                       </div>
                       <small>{e.code}</small>
                       <div>
-                        <small>
-                          {
-                            data.users.find((u: any) => u.id === e.applicant_id)
-                              ?.name
-                          }{" "}
-                          · {dateLabel(e.updated_at).slice(0, 10)}
-                        </small>
+                        <small>{person(e.applicant_id)}</small>
                         <span className="oa-money">¥ {amount(e.total)}</span>
                       </div>
+                      <p>{hint(e)}</p>
                     </button>
                   ))}
                 </div>
-                {visible.length > 0 && (
+                {!!visible.length && (
                   <div className="oa-pagination">
                     <span>
                       共 {visible.length} 笔 · {currentPage} / {pageCount} 页
@@ -450,82 +509,85 @@ export default function App() {
           state={state}
           expense={edit}
           close={() => setEdit(undefined)}
-          saved={async (eid) => {
+          saved={async (id) => {
             setEdit(undefined);
-            await open(eid);
+            await open(id);
           }}
         />
       )}
-      {detail && (
-        <Modal title="报销详情" wide onClose={() => setDetail(null)}>
-          <div className="oa-inline" style={{ marginBottom: 14 }}>
+      {detail && data && (
+        <Modal
+          title="报销申请详情"
+          wide
+          onClose={() => {
+            ++sequence.current;
+            setDetail(null);
+          }}
+        >
+          <div className="finance-detail-heading">
+            <div>
+              <span className="oa-sub">{detail.code}</span>
+              <h2>{detail.title}</h2>
+            </div>
             <Badge tone={status[detail.status][1]}>
               {status[detail.status][0]}
             </Badge>
-            <small>{detail.code}</small>
           </div>
-          <h2 style={{ fontSize: 22 }}>{detail.title}</h2>
-          <div className="oa-detail-meta">
+          <div className="finance-next">
+            <Clock3 size={19} />
             <div>
-              <small>申请人</small>
-              {data.users.find((u: any) => u.id === detail.applicant_id)?.name}
-            </div>
-            <div>
-              <small>审核人</small>
-              {data.users.find((u: any) => u.id === detail.reviewer_id)?.name}
-            </div>
-            <div>
-              <small>关联项目</small>
-              {detail.project_name || "—"}
+              <strong>{hint(detail)}</strong>
+              {detail.return_reason && <p>退回要求：{detail.return_reason}</p>}
+              {detail.status === "draft" && detail.return_reason && (
+                <p>修改完成后，需重新提交审核。</p>
+              )}
             </div>
           </div>
-          <div className="oa-workflow" aria-label="报销处理进度">
-            {[
-              "申请",
-              "审核",
-              "记账",
-              detail.status === "reversed"
-                ? "已冲销"
-                : detail.status === "cancelled"
-                  ? "已作废"
-                  : "完成",
-            ].map((label, index) => {
-              const step = ["draft", "rejected"].includes(detail.status)
-                ? 0
-                : detail.status === "submitted"
-                  ? 1
-                  : detail.status === "approved"
-                    ? 2
-                    : 3;
-              return (
+          <div
+            className="oa-workflow finance-progress"
+            aria-label="报销处理进度"
+          >
+            {["填写申请", "审核", "财务报销", "确认到账", "归档"].map(
+              (label, i) => (
                 <div
                   key={label}
                   className={
-                    index < step ? "done" : index === step ? "current" : ""
+                    i < (expenseStates as any)[detail.status].step
+                      ? "done"
+                      : i === (expenseStates as any)[detail.status].step
+                        ? "current"
+                        : ""
                   }
                 >
                   {label}
                 </div>
-              );
-            })}
+              ),
+            )}
           </div>
-          {["rejected", "reversed"].includes(detail.status) && (
+          <div className="oa-detail-meta">
+            <div>
+              <small>申请人</small>
+              {person(detail.applicant_id)}
+            </div>
+            <div>
+              <small>审核人</small>
+              {person(detail.reviewer_id)}
+            </div>
+            <div>
+              <small>关联项目</small>
+              {detail.project_name || "未关联"}
+            </div>
+          </div>
+          {detail.needs_reassignment && (
             <p className="oa-context-note">
-              {[...detail.history].reverse().find((h: any) => h.note)?.note ||
-                status[detail.status][0]}
+              审核人已失效，请由审核与管理人员移交。
             </p>
           )}
-          {detail.status === "submitted" &&
-            !data.users.some(
-              (u: any) =>
-                u.id === detail.reviewer_id &&
-                u.active &&
-                ["admin", "reviewer"].includes(u.role),
-            ) && (
-              <p className="oa-context-note">
-                当前审核人已无法处理此单，请联系财务管理员移交审核，或撤回后重新选择审核人。
-              </p>
-            )}
+          {detail.legacy_status === "reversed" && (
+            <p className="oa-context-note">
+              此单为升级前已冲销的历史记录，按历史单据归档，不代表申请人确认到账。原台账与处理记录完整保留。
+            </p>
+          )}
           {detail.description && (
             <p className="oa-prose">{detail.description}</p>
           )}
@@ -537,7 +599,7 @@ export default function App() {
                   <th>费用类别</th>
                   <th>发生日期</th>
                   <th>费用说明</th>
-                  <th style={{ textAlign: "right" }}>金额（元）</th>
+                  <th>金额（元）</th>
                 </tr>
               </thead>
               <tbody>
@@ -545,7 +607,7 @@ export default function App() {
                   <tr key={i.id}>
                     <td>{i.category_name}</td>
                     <td>{i.expense_date}</td>
-                    <td style={{ whiteSpace: "normal", minWidth: 150 }}>
+                    <td style={{ whiteSpace: "normal", minWidth: 140 }}>
                       {i.description}
                     </td>
                     <td className="oa-money">{amount(i.amount)}</td>
@@ -555,10 +617,10 @@ export default function App() {
             </table>
           </div>
           <div className="oa-total">
-            <span>合计</span>¥ {amount(detail.total)}
+            <span>申请金额</span>¥ {amount(detail.total)}
           </div>
           <h3 className="oa-section-title">
-            报销凭证 <Badge>{detail.receipts.length}</Badge>
+            凭证与补充材料 <Badge>{detail.receipts.length}</Badge>
           </h3>
           {detail.receipts.map((r: any) => (
             <div className="oa-file-line" key={r.id}>
@@ -567,7 +629,10 @@ export default function App() {
                 <button className="oa-text-link" onClick={() => setPreview(r)}>
                   {r.name}
                 </button>
-                <small style={{ display: "block" }}>{bytes(r.size)}</small>
+                <small className="oa-sub">
+                  {r.kind === "supplement" ? "补充材料" : "申请凭证"} ·{" "}
+                  {bytes(r.size)}
+                </small>
               </div>
               <Download
                 module="finance"
@@ -577,55 +642,99 @@ export default function App() {
                 <DownloadIcon size={15} />
                 下载
               </Download>
-              {ownEditable && (
+              {allowed?.edit && (
                 <button
                   className="oa-icon"
                   aria-label={"移除" + r.name}
-                  onClick={() => {
-                    setPreview(null);
-                    setAction("receipt:" + r.id);
-                  }}
+                  onClick={() => setAction("receipt:" + r.id)}
                 >
                   <Trash2 size={16} />
                 </button>
               )}
             </div>
           ))}
-          {!detail.receipts.length && !ownEditable && (
-            <p className="oa-muted">无凭证</p>
-          )}
-          {ownEditable && (
+          {!detail.receipts.length && <p className="oa-muted">尚未上传凭证</p>}
+          {(allowed?.edit || allowed?.supplement) && (
             <Form
-              submit="上传凭证"
+              submit={allowed.supplement ? "上传补充材料" : "上传凭证"}
               onSubmit={async (f) => {
-                const files = f.getAll("receipts") as File[];
                 let revision = detail.revision;
-                for (const file of files)
-                  if (file.size) {
+                try {
+                  for (const file of f.getAll("receipts") as File[]) {
+                    if (!file.size) continue;
                     const body = new FormData();
                     body.set("file", file);
                     const result = await act(
                       "/expenses/" + detail.id + "/receipts",
                       body,
                       "POST",
-                      "凭证已上传",
+                      "材料已上传",
                       { "If-Match": String(revision) },
                     );
                     revision = result.revision;
                   }
-                await open(detail.id);
+                } finally {
+                  await open(detail.id);
+                }
               }}
             >
-              <div className="oa-upload">
-                <input
-                  type="file"
-                  name="receipts"
-                  multiple
-                  required
-                  aria-label="选择报销凭证"
-                />
-              </div>
+              <Field
+                label={
+                  allowed.supplement
+                    ? "只补充材料，原申请内容保持不变"
+                    : "选择报销凭证"
+                }
+              >
+                <input type="file" name="receipts" multiple required />
+              </Field>
             </Form>
+          )}
+          {allowed?.supplement && (
+            <div className="finance-supplement">
+              <h3>补充说明</h3>
+              <p>
+                金额、明细和原审核材料已锁定。提交后直接交财务，无需再次审核。
+              </p>
+              <Form
+                key={detail.id + ":" + detail.supplement_round}
+                submit="提交补充材料"
+                onSubmit={async (f) => {
+                  await act(
+                    "/expenses/" + detail.id + "/supplement",
+                    { note: f.get("note") },
+                    "POST",
+                    "补充材料已交财务",
+                    { "If-Match": String(detail.revision) },
+                  );
+                  setDetail(null);
+                }}
+              >
+                <Field label="补充说明">
+                  <textarea
+                    name="note"
+                    rows={3}
+                    maxLength={4000}
+                    placeholder="说明已补充的材料，或回答财务提出的问题"
+                  />
+                </Field>
+              </Form>
+            </div>
+          )}
+          {detail.payment_date && (
+            <div className="finance-payment">
+              <CheckCircle2 size={19} />
+              <div>
+                <strong>报销已办理 · ¥ {amount(detail.total)}</strong>
+                <p>
+                  报销日期：{detail.payment_date} · 办理人：
+                  {person(detail.paid_by)}
+                </p>
+                <p>付款凭证 / 流水备注：{detail.payment_reference}</p>
+                {detail.confirmed_at && (
+                  <p>本人确认到账：{dateLabel(detail.confirmed_at)}</p>
+                )}
+              </div>
+            </div>
           )}
           <h3 className="oa-section-title">处理记录</h3>
           <ul className="oa-history">
@@ -636,18 +745,14 @@ export default function App() {
                   {h.note ? " · " + h.note : ""}
                 </p>
                 <small>
-                  {data.users.find((u: any) => u.id === h.actor_id)?.name} ·{" "}
-                  {dateLabel(h.created_at)}
+                  {person(h.actor_id)} · {dateLabel(h.created_at)}
                 </small>
               </li>
             ))}
           </ul>
-          <footer className="oa-form-actions" style={{ flexWrap: "wrap" }}>
-            {ownEditable && (
+          <footer className="oa-form-actions finance-actions">
+            {allowed?.edit && (
               <>
-                <Button secondary danger onClick={() => setAction("cancel")}>
-                  作废
-                </Button>
                 <Button
                   secondary
                   onClick={() => {
@@ -655,20 +760,15 @@ export default function App() {
                     setDetail(null);
                   }}
                 >
-                  编辑报销
+                  编辑申请
                 </Button>
                 <Button onClick={() => setAction("submit")}>提交审核</Button>
               </>
             )}
-            {allowed?.withdraw && (
-              <Button secondary onClick={() => setAction("withdraw")}>
-                撤回申请
-              </Button>
-            )}
             {allowed?.review && (
               <>
                 <Button secondary danger onClick={() => setAction("reject")}>
-                  退回修改
+                  退回草稿
                 </Button>
                 <Button onClick={() => setAction("approve")}>审核通过</Button>
               </>
@@ -679,16 +779,40 @@ export default function App() {
               </Button>
             )}
             {allowed?.return && (
-              <Button secondary danger onClick={() => setAction("return")}>
-                退回修改
-              </Button>
+              <>
+                <Button
+                  secondary
+                  danger
+                  onClick={() => setAction("return-draft")}
+                >
+                  退回草稿 · 重新审核
+                </Button>
+                {detail.status === "approved" && (
+                  <Button
+                    secondary
+                    onClick={() => setAction("return-supplement")}
+                  >
+                    要求补充材料
+                  </Button>
+                )}
+              </>
             )}
             {allowed?.post && (
-              <Button onClick={() => setAction("post")}>财务记账</Button>
+              <Button onClick={() => setAction("post")}>完成报销并记账</Button>
             )}
-            {allowed?.reverse && (
-              <Button secondary danger onClick={() => setAction("reverse")}>
-                冲销记账
+            {allowed?.verifyPayment && (
+              <Button onClick={() => setAction("verify-payment")}>
+                核对历史付款
+              </Button>
+            )}
+            {allowed?.report && (
+              <Button secondary onClick={() => setAction("report-payment")}>
+                反馈未到账
+              </Button>
+            )}
+            {allowed?.confirm && (
+              <Button onClick={() => setAction("confirm")}>
+                确认到账并归档
               </Button>
             )}
           </footer>
@@ -702,82 +826,139 @@ export default function App() {
               : (
                   {
                     submit: "提交审核",
-                    withdraw: "撤回申请",
-                    cancel: "作废报销单",
                     approve: "审核通过",
-                    reject: "退回修改",
-                    post: "财务记账",
-                    reverse: "冲销记账",
-                    return: "财务退回修改",
+                    reject: "退回草稿",
                     reassign: "移交审核",
+                    "return-draft": "退回草稿 · 需要重新审核",
+                    "return-supplement": "要求补充材料 · 无需重新审核",
+                    post: "完成报销并记账",
+                    confirm: "确认到账并归档",
+                    "report-payment": "反馈未到账",
+                    "verify-payment": "核对历史付款",
                   } as any
                 )[action]
           }
           onClose={() => setAction("")}
         >
           <Form
+            submit={action === "confirm" ? "确认已到账并归档" : "确认"}
             onCancel={() => setAction("")}
-            submit="确认"
             onSubmit={async (f) => {
+              const eid = detail.id;
+              let path = "/expenses/" + eid + "/" + action,
+                body: any = {};
               if (action.startsWith("receipt:"))
-                await actOnDetail("/receipts/" + action.slice(8), {}, "DELETE");
-              else if (["approve", "reject"].includes(action))
-                await actOnDetail("/expenses/" + detail.id + "/review", {
+                path = "/receipts/" + action.slice(8);
+              else if (["approve", "reject"].includes(action)) {
+                path = "/expenses/" + eid + "/review";
+                body = {
                   approve: action === "approve",
-                  note: String(f.get("note") || ""),
-                });
-              else if (["post", "reverse"].includes(action))
-                await actOnDetail("/expenses/" + detail.id + "/" + action, {
-                  posting_date: f.get("date"),
-                  [action === "reverse" ? "reason" : "note"]: String(
-                    f.get("note") || "",
-                  ),
-                });
-              else if (action === "return")
-                await actOnDetail("/expenses/" + detail.id + "/return", {
-                  reason: f.get("note"),
-                });
-              else if (action === "reassign")
-                await actOnDetail("/expenses/" + detail.id + "/reassign", {
+                  note: f.get("note") || "",
+                };
+              } else if (action.startsWith("return-")) {
+                path = "/expenses/" + eid + "/return";
+                body = { mode: action.slice(7), reason: f.get("note") };
+              } else if (action === "reassign")
+                body = {
                   reviewer_id: f.get("reviewer"),
                   reason: f.get("note"),
-                });
-              else await actOnDetail("/expenses/" + detail.id + "/" + action);
+                };
+              else if (action === "post")
+                body = {
+                  posting_date: f.get("posting_date"),
+                  payment_date: f.get("payment_date"),
+                  payment_reference: f.get("payment_reference"),
+                  note: f.get("note") || "",
+                };
+              else if (action === "verify-payment")
+                body = {
+                  payment_date: f.get("payment_date"),
+                  payment_reference: f.get("payment_reference"),
+                };
+              else if (action === "report-payment")
+                body = { note: f.get("note") };
+              await act(
+                path,
+                body,
+                action.startsWith("receipt:") ? "DELETE" : "POST",
+                "操作已完成",
+                { "If-Match": String(detail.revision) },
+              );
               setAction("");
-              await open(detail.id);
+              setDetail(null);
+              setPreview(null);
             }}
           >
-            <p>
-              {detail.title} · ¥ {amount(detail.total)}
-            </p>
-            {action === "submit" && !detail.receipts.length && (
-              <div className="oa-error">请先上传报销凭证。</div>
+            <div className="finance-action-summary">
+              <strong>{detail.title}</strong>
+              <span>¥ {amount(detail.total)}</span>
+            </div>
+            {action === "confirm" && (
+              <p className="oa-context-note">
+                请确认这笔报销款已经实际到账。确认后单据归档，不会再次记账。
+              </p>
             )}
-            {["post", "reverse"].includes(action) && (
-              <Field label={action === "post" ? "记账日期" : "冲销日期"}>
+            {action === "return-draft" && (
+              <p className="oa-context-note">
+                申请人可修改原申请，重新提交后必须再次审核。退回后此单将从你的公司查询中隐藏。
+              </p>
+            )}
+            {action === "return-supplement" && (
+              <p className="oa-context-note">
+                申请人只能添加材料和说明，不能改动已审核金额及明细。补充提交后直接交财务。
+              </p>
+            )}
+            {["post", "verify-payment"].includes(action) && (
+              <>
+                <Field label="实际报销日期">
+                  <input
+                    name="payment_date"
+                    type="date"
+                    defaultValue={today()}
+                    max={today()}
+                    required
+                  />
+                </Field>
+                <Field label="付款凭证 / 流水备注">
+                  <input
+                    name="payment_reference"
+                    required
+                    maxLength={240}
+                    placeholder="填写可核对的付款凭证或流水备注"
+                  />
+                </Field>
+              </>
+            )}
+            {action === "post" && (
+              <Field label="记账日期">
                 <input
+                  name="posting_date"
                   type="date"
-                  name="date"
-                  required
                   defaultValue={today()}
                   max={today()}
+                  required
                 />
               </Field>
+            )}
+            {action === "verify-payment" && (
+              <p className="oa-context-note">
+                此单已有历史台账，本次只核对付款信息，不会重复记账。
+              </p>
             )}
             {action === "reassign" && (
               <Field label="新审核人">
                 <select name="reviewer" required defaultValue="">
-                  <option value="">请选择审核人</option>
+                  <option value="">请选择</option>
                   {data.users
                     .filter(
                       (u: any) =>
                         u.active &&
-                        ["admin", "reviewer"].includes(u.role) &&
+                        u.role === "admin" &&
                         u.id !== detail.applicant_id &&
                         u.id !== detail.reviewer_id,
                     )
                     .map((u: any) => (
-                      <option key={u.id} value={u.id}>
+                      <option value={u.id} key={u.id}>
                         {u.name}
                       </option>
                     ))}
@@ -787,31 +968,36 @@ export default function App() {
             {[
               "approve",
               "reject",
+              "return-draft",
+              "return-supplement",
               "post",
-              "reverse",
-              "return",
+              "report-payment",
               "reassign",
             ].includes(action) && (
               <Field
                 label={
-                  ["reject", "return"].includes(action)
-                    ? "退回原因"
-                    : action === "reassign"
-                      ? "移交原因"
-                      : action === "reverse"
-                        ? "冲销原因"
-                        : "处理意见"
+                  action === "return-supplement"
+                    ? "需要补充的材料及原因"
+                    : ["reject", "return-draft"].includes(action)
+                      ? "退回原因"
+                      : action === "reassign"
+                        ? "移交原因"
+                        : action === "report-payment"
+                          ? "未到账情况说明"
+                          : "处理说明（选填）"
                 }
               >
                 <textarea
                   name="note"
+                  maxLength={1000}
                   required={[
                     "reject",
-                    "reverse",
-                    "return",
+                    "return-draft",
+                    "return-supplement",
+                    "report-payment",
                     "reassign",
                   ].includes(action)}
-                  maxLength={1000}
+                  rows={3}
                 />
               </Field>
             )}
@@ -955,9 +1141,7 @@ function ExpenseEditor({
           <Field label="审核人">
             <People
               users={data.users.filter(
-                (u: any) =>
-                  ["admin", "reviewer"].includes(u.role) &&
-                  u.id !== data.user.id,
+                (u: any) => u.role === "admin" && u.id !== data.user.id,
               )}
               value={reviewer}
               onChange={setReviewer}
@@ -1078,7 +1262,7 @@ function ExpenseEditor({
             <span>合计</span>¥ {totalOf(items, "amount")}
           </div>
         </div>
-        <Field label="补充说明">
+        <Field label="申请说明">
           <textarea
             name="description"
             defaultValue={expense?.description}

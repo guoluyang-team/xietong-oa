@@ -127,7 +127,7 @@ test("六个模块示例初始化完整且重复执行不生成重复数据", as
       );
       assert.equal(
         (await dbs.finance.one("SELECT COUNT(*) AS n FROM ledger")).n,
-        3,
+        2,
       );
       assert.equal(
         (await dbs["task-center"].one("SELECT COUNT(*) AS n FROM tasks")).n,

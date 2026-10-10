@@ -1,4 +1,9 @@
-import { canReadExpense, expenseActions } from "../shared/policy.ts";
+import {
+  canReadExpense,
+  canAccount,
+  canReview,
+  expenseActions,
+} from "../shared/policy.ts";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { createHttpApp, finishHttp } from "../../../packages/server/http.ts";
@@ -31,8 +36,8 @@ import { one, rows, run, transaction, type DB } from "./db.ts";
 import { cents, money } from "./money.ts";
 export const app = createHttpApp(),
   base = "/api/finance/v1";
-const accountant = () => ["admin", "accountant"].includes(identity().role);
-const reviewer = () => ["admin", "reviewer"].includes(identity().role);
+const accountant = () => canAccount(identity());
+const reviewer = () => canReview(identity());
 app.get("/health", async (_req, res) => {
   await one("SELECT 1");
   res.json({ ok: true, module: "finance", api_version: 1 });
@@ -74,20 +79,22 @@ async function access(
 }
 function editable(e: any) {
   assert(e.applicant_id === identity().id, "只有申请人可以修改报销单", 403);
-  assert(
-    ["draft", "rejected"].includes(e.status),
-    "只有草稿或退回的报销单可以修改",
-    409,
-  );
+  assert(e.status === "draft", "只有草稿可以修改", 409);
 }
 function checkReviewer(uid: string, applicant: string) {
   checkPeople([uid]);
   assert(uid !== applicant, "审核人不能是申请人");
   assert(
-    directory().some(
-      (u) => u.id === uid && ["admin", "reviewer"].includes(u.role),
-    ),
+    directory().some((u) => u.id === uid && u.role === "admin"),
     "请选择有报销审核权限的成员",
+  );
+}
+function needsReassignment(e: { status: string; reviewer_id: string }) {
+  return (
+    e.status === "submitted" &&
+    !directory().some(
+      (u) => u.id === e.reviewer_id && u.active && u.role === "admin",
+    )
   );
 }
 async function history(
@@ -199,35 +206,40 @@ async function saveItems(
   return normalized;
 }
 app.get(base + "/bootstrap", async (_req, res) => {
-  const expenses = await rows(
-    "SELECT e.*, COALESCE((SELECT MAX(h.sequence) FROM expense_history h WHERE h.expense_id=e.id),0) AS revision FROM expenses e" +
-      (accountant()
-        ? " WHERE applicant_id=? OR status NOT IN ('draft','cancelled')"
-        : " WHERE applicant_id=? OR (reviewer_id=? AND ? IN ('admin','reviewer') AND status NOT IN ('draft','cancelled'))") +
-      " ORDER BY updated_at DESC",
-    accountant()
-      ? [identity().id]
-      : [identity().id, identity().id, identity().role],
+  const candidates = await rows(
+    "SELECT e.*, COALESCE((SELECT MAX(h.sequence) FROM expense_history h WHERE h.expense_id=e.id),0) AS revision FROM expenses e ORDER BY updated_at DESC",
   );
+  const expenses = candidates.filter((e) => canReadExpense(identity(), e));
   res.json({
     user: identity(),
     users: directory(),
     categories: await rows("SELECT * FROM categories ORDER BY name"),
     expenses: expenses.map((e) => ({
       ...e,
-      needs_reassignment:
-        e.status === "submitted" &&
-        !directory().some(
-          (u) =>
-            u.id === e.reviewer_id &&
-            u.active &&
-            ["admin", "reviewer"].includes(u.role),
-        ),
+      needs_reassignment: needsReassignment(e),
     })),
   });
 });
+app.get(base + "/summary", async (_req, res) => {
+  const expenses = await rows(
+    "SELECT applicant_id,reviewer_id,status,payment_date FROM expenses",
+  );
+  const visible = expenses.filter((e) => canReadExpense(identity(), e));
+  res.json({
+    mine: visible.filter(
+      (e) =>
+        e.applicant_id === identity().id &&
+        ["draft", "supplement"].includes(e.status),
+    ).length,
+    confirmation: visible.filter(
+      (e) => e.applicant_id === identity().id && e.status === "posted",
+    ).length,
+    review: visible.filter((e) => expenseActions(identity(), e).review).length,
+    posting: visible.filter((e) => expenseActions(identity(), e).post).length,
+  });
+});
 app.post(base + "/categories", async (req, res) => {
-  assert(identity().role === "admin", "仅财务管理员可管理费用类别", 403);
+  assert(reviewer(), "仅审核与管理人员可管理费用类别", 403);
   const data = z
       .object({ name: textField(60) })
       .strict()
@@ -237,7 +249,7 @@ app.post(base + "/categories", async (req, res) => {
   res.status(201).json({ id: cid });
 });
 app.patch(base + "/categories/:id", async (req, res) => {
-  assert(identity().role === "admin", "仅财务管理员可管理费用类别", 403);
+  assert(reviewer(), "仅审核与管理人员可管理费用类别", 403);
   const data = z
     .object({ name: textField(60), active: z.boolean() })
     .strict()
@@ -287,13 +299,14 @@ app.get(base + "/expenses/:id", async (req, res) => {
     const e = await access(req.params.id as string, db, "read");
     return {
       ...e,
+      needs_reassignment: needsReassignment(e),
       items: await rows(
         "SELECT * FROM expense_items WHERE expense_id=? ORDER BY position",
         [e.id],
         db,
       ),
       receipts: await rows(
-        "SELECT id,name,mime_type,size,created_at FROM receipts WHERE expense_id=?",
+        "SELECT id,name,mime_type,size,kind,supplement_round,created_at FROM receipts WHERE expense_id=?",
         [e.id],
         db,
       ),
@@ -373,31 +386,12 @@ app.post(base + "/expenses/:id/submit", async (req, res) => {
     );
     assert(items.length, "请添加费用明细");
     await run(
-      "UPDATE expenses SET status='submitted',submitted_at=NOW(),reviewed_at=NULL WHERE id=?",
+      "UPDATE expenses SET status='submitted',submitted_at=NOW(),reviewed_at=NULL,return_reason='' WHERE id=?",
       [e.id],
       db,
     );
     return (await history(db, e.id, "提交审核", "", { ...e, items, receipts }))
       .insertId;
-  });
-  res.json({ ok: true, revision });
-});
-app.post(base + "/expenses/:id/withdraw", async (req, res) => {
-  const revision = await transaction(async (db) => {
-    const e = await access(
-      req.params.id as string,
-      db,
-      "write",
-      req.get("If-Match"),
-    );
-    assert(e.applicant_id === identity().id, "只有申请人可撤回", 403);
-    assert(e.status === "submitted", "只有待审核的报销可以撤回", 409);
-    await run(
-      "UPDATE expenses SET status='draft',submitted_at=NULL WHERE id=?",
-      [e.id],
-      db,
-    );
-    return (await history(db, e.id, "撤回申请")).insertId;
   });
   res.json({ ok: true, revision });
 });
@@ -426,8 +420,13 @@ app.post(base + "/expenses/:id/review", async (req, res) => {
     );
     assert(e.status === "submitted", "报销状态已变化，请刷新", 409);
     await run(
-      "UPDATE expenses SET status=?,reviewed_at=NOW() WHERE id=?",
-      [data.approve ? "approved" : "rejected", e.id],
+      "UPDATE expenses SET status=?,reviewed_at=IF(?,NOW(),NULL),return_reason=? WHERE id=?",
+      [
+        data.approve ? "approved" : "draft",
+        data.approve,
+        data.approve ? "" : data.note,
+        e.id,
+      ],
       db,
     );
     return (
@@ -436,30 +435,23 @@ app.post(base + "/expenses/:id/review", async (req, res) => {
   });
   res.json({ ok: true, revision });
 });
-app.post(base + "/expenses/:id/cancel", async (req, res) => {
-  const revision = await transaction(async (db) => {
-    const e = await access(
-      req.params.id as string,
-      db,
-      "write",
-      req.get("If-Match"),
-    );
-    editable(e);
-    await run("UPDATE expenses SET status='cancelled' WHERE id=?", [e.id], db);
-    return (await history(db, e.id, "作废草稿")).insertId;
-  });
-  res.json({ ok: true, revision });
+const paymentSchema = z.object({
+  payment_date: date,
+  payment_reference: textField(240),
 });
 app.post(base + "/expenses/:id/post", async (req, res) => {
-  assert(accountant(), "没有财务记账权限", 403);
-  const data = z
-    .object({
+  assert(accountant(), "仅财务人员可以办理报销和记账", 403);
+  const data = paymentSchema
+    .extend({
       posting_date: date,
       note: z.string().trim().max(1000).default(""),
     })
     .strict()
     .parse(req.body);
-  assert(data.posting_date <= localDay(), "记账日期不能晚于今天");
+  assert(
+    data.posting_date <= localDay() && data.payment_date <= localDay(),
+    "报销或记账日期不能晚于今天",
+  );
   const revision = await transaction(async (db) => {
     const e = await access(
       req.params.id as string,
@@ -467,65 +459,126 @@ app.post(base + "/expenses/:id/post", async (req, res) => {
       "write",
       req.get("If-Match"),
     );
-    assert(e.applicant_id !== identity().id, "不能为自己的报销单记账", 403);
-    assert(e.status === "approved", "只有审核通过的报销单可以记账", 409);
+    assert(e.applicant_id !== identity().id, "不能办理自己的报销", 403);
+    assert(e.status === "approved", "仅待财务报销单据可以办理", 409);
     await run(
       "INSERT INTO ledger(id,expense_id,kind,amount,posting_date,actor_id,reason) VALUES(?,?,'posting',?,?,?,?)",
       [id(), e.id, e.total, data.posting_date, identity().id, data.note],
       db,
     );
-    await run("UPDATE expenses SET status='posted' WHERE id=?", [e.id], db);
-    return (await history(db, e.id, "财务记账", data.note)).insertId;
-  });
-  res.json({ ok: true, revision });
-});
-app.post(base + "/expenses/:id/reverse", async (req, res) => {
-  assert(accountant(), "没有财务记账权限", 403);
-  const data = z
-    .object({ posting_date: date, reason: textField(1000) })
-    .strict()
-    .parse(req.body);
-  assert(data.posting_date <= localDay(), "冲销日期不能晚于今天");
-  const revision = await transaction(async (db) => {
-    const e = await access(
-      req.params.id as string,
-      db,
-      "write",
-      req.get("If-Match"),
-    );
-    assert(e.applicant_id !== identity().id, "不能冲销自己的报销单", 403);
-    assert(e.status === "posted", "只有已记账的报销可以冲销", 409);
-    const original = await one(
-      "SELECT * FROM ledger WHERE expense_id=? AND kind='posting'",
-      [e.id],
-      db,
-    );
-    assert(
-      original && data.posting_date >= original.posting_date,
-      "冲销日期不能早于原记账日期",
-    );
     await run(
-      "INSERT INTO ledger(id,expense_id,kind,amount,posting_date,actor_id,reason,reversal_of) VALUES(?,?,'reversal',?,?,?,?,?)",
-      [
-        id(),
-        e.id,
-        money(-cents(e.total)),
-        data.posting_date,
-        identity().id,
-        data.reason,
-        original.id,
-      ],
+      "UPDATE expenses SET status='posted',payment_date=?,payment_reference=?,paid_at=NOW(),paid_by=?,return_reason='' WHERE id=?",
+      [data.payment_date, data.payment_reference, identity().id, e.id],
       db,
     );
-    await run("UPDATE expenses SET status='reversed' WHERE id=?", [e.id], db);
-    return (await history(db, e.id, "冲销记账", data.reason)).insertId;
+    return (
+      await history(db, e.id, "完成报销并记账", data.note, {
+        ...data,
+        amount: e.total,
+      })
+    ).insertId;
   });
   res.json({ ok: true, revision });
 });
 app.post(base + "/expenses/:id/return", async (req, res) => {
-  assert(accountant(), "没有财务处理权限", 403);
+  assert(accountant(), "仅财务人员可以退回财务单据", 403);
   const data = z
-    .object({ reason: textField(1000) })
+    .object({ mode: z.enum(["draft", "supplement"]), reason: textField(1000) })
+    .strict()
+    .parse(req.body);
+  const revision = await transaction(async (db) => {
+    const e = await access(
+      req.params.id as string,
+      db,
+      "write",
+      req.get("If-Match"),
+    );
+    assert(e.applicant_id !== identity().id, "不能办理自己的报销", 403);
+    assert(
+      e.status === "approved" ||
+        (e.status === "supplement" && data.mode === "draft"),
+      "当前状态不能执行此退回",
+      409,
+    );
+    await run(
+      "UPDATE expenses SET status=?,return_reason=?,reviewed_at=IF(?='draft',NULL,reviewed_at),supplement_note='',supplement_round=supplement_round+IF(?='supplement',1,0) WHERE id=?",
+      [data.mode, data.reason, data.mode, data.mode, e.id],
+      db,
+    );
+    return (
+      await history(
+        db,
+        e.id,
+        data.mode === "draft"
+          ? "财务退回草稿（需重新审核）"
+          : "财务退回补充材料（无需重审）",
+        data.reason,
+      )
+    ).insertId;
+  });
+  res.json({ ok: true, revision });
+});
+app.post(base + "/expenses/:id/supplement", async (req, res) => {
+  const data = z
+    .object({ note: z.string().trim().max(4000).default("") })
+    .strict()
+    .parse(req.body);
+  const revision = await transaction(async (db) => {
+    const e = await access(
+      req.params.id as string,
+      db,
+      "write",
+      req.get("If-Match"),
+    );
+    assert(e.applicant_id === identity().id, "只有申请人可以补充材料", 403);
+    assert(e.status === "supplement", "当前单据不在补充材料阶段", 409);
+    const added = await rows(
+      "SELECT id,name,object_key FROM receipts WHERE expense_id=? AND kind='supplement' AND supplement_round=?",
+      [e.id, e.supplement_round],
+      db,
+    );
+    assert(data.note || added.length, "请填写补充说明或上传本次补充材料");
+    await run(
+      "UPDATE expenses SET status='approved',supplement_note=?,return_reason='' WHERE id=?",
+      [data.note, e.id],
+      db,
+    );
+    return (
+      await history(db, e.id, "提交补充材料，交财务办理", data.note, {
+        receipts: added,
+        round: e.supplement_round,
+      })
+    ).insertId;
+  });
+  res.json({ ok: true, revision });
+});
+app.post(base + "/expenses/:id/confirm", async (req, res) => {
+  z.object({}).strict().parse(req.body);
+  const revision = await transaction(async (db) => {
+    const e = await access(
+      req.params.id as string,
+      db,
+      "write",
+      req.get("If-Match"),
+    );
+    assert(e.applicant_id === identity().id, "只有申请人本人可以确认到账", 403);
+    assert(
+      e.status === "posted" && e.payment_date,
+      "只有已完成报销的待确认单据可以确认",
+      409,
+    );
+    await run(
+      "UPDATE expenses SET status='archived',confirmed_at=NOW() WHERE id=?",
+      [e.id],
+      db,
+    );
+    return (await history(db, e.id, "申请人确认到账，单据归档")).insertId;
+  });
+  res.json({ ok: true, revision });
+});
+app.post(base + "/expenses/:id/report-payment", async (req, res) => {
+  const data = z
+    .object({ note: textField(1000) })
     .strict()
     .parse(req.body);
   const revision = await transaction(async (db) => {
@@ -536,21 +589,43 @@ app.post(base + "/expenses/:id/return", async (req, res) => {
       req.get("If-Match"),
     );
     assert(
-      expenseActions(identity(), e).return,
-      "仅可退回他人待记账的报销单",
+      expenseActions(identity(), e).report,
+      "只有申请人可反馈待确认到账单据",
+      403,
+    );
+    return (await history(db, e.id, "申请人反馈到账问题", data.note)).insertId;
+  });
+  res.json({ ok: true, revision });
+});
+// Old "posted" entries do not prove a payment occurred. Verify the payment without posting twice.
+app.post(base + "/expenses/:id/verify-payment", async (req, res) => {
+  assert(accountant(), "仅财务人员可以核对历史付款", 403);
+  const data = paymentSchema.strict().parse(req.body);
+  assert(data.payment_date <= localDay(), "报销日期不能晚于今天");
+  const revision = await transaction(async (db) => {
+    const e = await access(
+      req.params.id as string,
+      db,
+      "write",
+      req.get("If-Match"),
+    );
+    assert(
+      expenseActions(identity(), e).verifyPayment,
+      "此单无需历史付款核对",
       409,
     );
     await run(
-      "UPDATE expenses SET status='rejected',reviewed_at=NULL WHERE id=?",
-      [e.id],
+      "UPDATE expenses SET payment_date=?,payment_reference=?,paid_at=NOW(),paid_by=? WHERE id=?",
+      [data.payment_date, data.payment_reference, identity().id, e.id],
       db,
     );
-    return (await history(db, e.id, "财务退回修改", data.reason)).insertId;
+    return (await history(db, e.id, "核对历史付款（不重复记账）", "", data))
+      .insertId;
   });
   res.json({ ok: true, revision });
 });
 app.post(base + "/expenses/:id/reassign", async (req, res) => {
-  assert(identity().role === "admin", "仅财务管理员可移交审核", 403);
+  assert(reviewer(), "仅审核与管理人员可移交审核", 403);
   const data = z
     .object({ reviewer_id: z.uuid(), reason: textField(1000) })
     .strict()
@@ -609,7 +684,12 @@ app.post(
           "write",
           req.get("If-Match"),
         );
-        editable(e);
+        assert(e.applicant_id === identity().id, "只有申请人可以上传材料", 403);
+        assert(
+          ["draft", "supplement"].includes(e.status),
+          "当前状态不能上传材料",
+          409,
+        );
         const count = await one(
           "SELECT COUNT(*) AS n FROM receipts WHERE expense_id=?",
           [e.id],
@@ -619,7 +699,7 @@ app.post(
         await putObject(key, req.file!.buffer, contentType(name));
         stored = true;
         await run(
-          "INSERT INTO receipts(id,expense_id,name,object_key,mime_type,size,uploaded_by) VALUES(?,?,?,?,?,?,?)",
+          "INSERT INTO receipts(id,expense_id,name,object_key,mime_type,size,uploaded_by,kind,supplement_round) VALUES(?,?,?,?,?,?,?,?,?)",
           [
             rid,
             e.id,
@@ -628,10 +708,19 @@ app.post(
             contentType(name),
             req.file!.size,
             identity().id,
+            e.status === "supplement" ? "supplement" : "original",
+            e.status === "supplement" ? e.supplement_round : 0,
           ],
           db,
         );
-        return (await history(db, e.id, "上传凭证", name)).insertId;
+        return (
+          await history(
+            db,
+            e.id,
+            e.status === "supplement" ? "上传补充材料" : "上传凭证",
+            name,
+          )
+        ).insertId;
       });
     } catch (e) {
       if (stored) await deleteObject(key).catch(() => {});
@@ -678,10 +767,14 @@ const ledgerFilter = z
   })
   .strict();
 app.get(base + "/ledger", async (req, res) => {
-  assert(accountant(), "没有台账查看权限", 403);
+  assert(accountant() || reviewer(), "没有台账查看权限", 403);
   const q = ledgerFilter.parse(req.query);
   assert(!q.from || !q.to || q.from <= q.to, "结束日期不能早于开始日期");
-  const conditions: string[] = [],
+  const conditions: string[] = [
+      accountant()
+        ? "e.status IN ('supplement','approved','posted','archived')"
+        : "e.status <> 'draft'",
+    ],
     params: any[] = [];
   for (const [key, col] of [
     ["from", "l.posting_date>="],

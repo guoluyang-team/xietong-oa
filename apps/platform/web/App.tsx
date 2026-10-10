@@ -121,7 +121,7 @@ export default function App() {
       ) : page === "profile" ? (
         <Profile user={data.user} refresh={refresh} toast={setToast} />
       ) : (
-        <Home data={data} />
+        <Home key={data.user.id} data={data} />
       )}
     </AppShell>
   );
@@ -209,7 +209,9 @@ function Home({ data }: { data: any }) {
   const [notices, setNotices] = useState<any[]>([]),
     [noticeError, setNoticeError] = useState(""),
     [taskCounts, setTaskCounts] = useState<any>(null),
-    [taskError, setTaskError] = useState("");
+    [taskError, setTaskError] = useState(""),
+    [financeCounts, setFinanceCounts] = useState<any>(null),
+    [financeError, setFinanceError] = useState("");
   const hasNotices = data.modules.some((m: any) => m.id === "notices");
   useEffect(() => {
     if (hasNotices)
@@ -245,6 +247,30 @@ function Home({ data }: { data: any }) {
       clearInterval(timer);
     };
   }, [hasTaskCenter]);
+  const financeRole = data.modules.find((m: any) => m.id === "finance")?.role;
+  useEffect(() => {
+    if (!financeRole) return;
+    let active = true;
+    const refresh = () =>
+      void api("finance", "/summary", { signal: AbortSignal.timeout(4000) })
+        .then((d) => {
+          if (active) {
+            setFinanceCounts(d);
+            setFinanceError("");
+          }
+        })
+        .catch(() => {
+          if (active) setFinanceError("智慧财务暂时不可用");
+        });
+    refresh();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [financeRole]);
   const now = new Date(),
     date = now.toLocaleDateString("zh-CN", {
       month: "long",
@@ -317,6 +343,48 @@ function Home({ data }: { data: any }) {
               >
                 待验收 <Badge tone="amber">{taskCounts.review}</Badge>
               </a>
+            </div>
+          ) : (
+            <span className="oa-muted">正在加载…</span>
+          )}
+        </section>
+      )}
+      {financeRole && (
+        <section className="oa-task-summary oa-panel">
+          <div className="oa-inline">
+            <Wallet size={19} />
+            <strong>我的报销待办</strong>
+          </div>
+          {financeError ? (
+            <span className="oa-muted">{financeError}</span>
+          ) : financeCounts ? (
+            <div className="oa-actions">
+              <a className="oa-text-link" href={href("finance", "?view=mine")}>
+                待完善 <Badge>{financeCounts.mine}</Badge>
+              </a>
+              <a
+                className="oa-text-link"
+                href={href("finance", "?view=mine&status=posted")}
+              >
+                待确认到账{" "}
+                <Badge tone="amber">{financeCounts.confirmation}</Badge>
+              </a>
+              {financeRole === "admin" && (
+                <a
+                  className="oa-text-link"
+                  href={href("finance", "?view=review")}
+                >
+                  待我审核 <Badge>{financeCounts.review}</Badge>
+                </a>
+              )}
+              {financeRole === "accountant" && (
+                <a
+                  className="oa-text-link"
+                  href={href("finance", "?view=posting")}
+                >
+                  待财务报销 <Badge>{financeCounts.posting}</Badge>
+                </a>
+              )}
             </div>
           ) : (
             <span className="oa-muted">正在加载…</span>

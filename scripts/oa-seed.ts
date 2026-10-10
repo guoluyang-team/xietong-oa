@@ -64,7 +64,7 @@ export async function seed() {
               : module === "project" && i === 1
                 ? "manager"
                 : module === "finance" && i === 1
-                  ? "reviewer"
+                  ? "admin"
                   : module === "finance" && i === 3
                     ? "accountant"
                     : module === "notices" && i === 4
@@ -319,10 +319,10 @@ export async function seed() {
           status = [
             "draft",
             "submitted",
-            "rejected",
+            "supplement",
             "approved",
             "posted",
-            "reversed",
+            "archived",
           ][i],
           amount = [
             "286.50",
@@ -383,17 +383,31 @@ export async function seed() {
             i % 2 ? engineer.id : admin.id,
           ],
         );
+        if (i === 2)
+          await finance.run(
+            "UPDATE expenses SET supplement_round=1,return_reason='请补充交通费用说明' WHERE id=?",
+            [eid],
+          );
         const applicant = i % 2 ? engineer.id : admin.id;
         const events = [
           [applicant, "创建报销单", ""],
           [applicant, "上传凭证", name],
           ...(i > 0 ? [[applicant, "提交审核", ""]] : []),
-          ...(i === 2 ? [[reviewer.id, "退回修改", "请补充交通费用明细"]] : []),
-          ...(i >= 3 ? [[reviewer.id, "审核通过", "费用及凭证已核对"]] : []),
-          ...(i >= 4 ? [[accountant.id, "财务记账", "费用已登记"]] : []),
-          ...(i === 5
-            ? [[accountant.id, "冲销记账", "重复登记，冲销后重新申请"]]
+          ...(i === 2
+            ? [
+                [reviewer.id, "审核通过", "费用及凭证已核对"],
+                [
+                  accountant.id,
+                  "财务退回补充材料（无需重审）",
+                  "请补充交通费用说明",
+                ],
+              ]
             : []),
+          ...(i >= 3 ? [[reviewer.id, "审核通过", "费用及凭证已核对"]] : []),
+          ...(i >= 4
+            ? [[accountant.id, "完成报销并记账", "费用已支付并登记"]]
+            : []),
+          ...(i === 5 ? [[applicant, "申请人确认到账，单据归档", ""]] : []),
         ];
         for (const [actor, action, note] of events) {
           const snapshot =
@@ -424,11 +438,10 @@ export async function seed() {
             "INSERT INTO ledger(id,expense_id,kind,amount,posting_date,actor_id) VALUES(?,?,'posting',?,?,?)",
             [lid, eid, amount, localDay(), accountant.id],
           );
-          if (i === 5)
-            await finance.run(
-              "INSERT INTO ledger(id,expense_id,kind,amount,posting_date,actor_id,reason,reversal_of) VALUES(?,?,'reversal',?,?,?,'重复登记，冲销后重新申请',?)",
-              [id(), eid, "-" + amount, localDay(), accountant.id, lid],
-            );
+          await finance.run(
+            "UPDATE expenses SET payment_date=?,payment_reference='示例付款记录',paid_at=NOW(),paid_by=?,confirmed_at=IF(?=5,NOW(),NULL) WHERE id=?",
+            [localDay(), accountant.id, i, eid],
+          );
         }
       }
     }

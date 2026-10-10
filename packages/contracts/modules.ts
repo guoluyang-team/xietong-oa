@@ -26,9 +26,8 @@ export const modules = {
     path: "/finance/",
     color: "#059669",
     roles: {
-      admin: "财务管理员",
-      reviewer: "报销审核人",
-      accountant: "财务记账人",
+      admin: "审核与管理人员",
+      accountant: "财务人员（报销与记账）",
       member: "报销申请人",
     },
   },
