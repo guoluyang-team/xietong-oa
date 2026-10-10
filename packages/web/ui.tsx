@@ -19,7 +19,7 @@ import {
   LogOut,
   FileText,
 } from "lucide-react";
-import { api, mutate, href, url, native } from "./api";
+import { api, mutate, href, url, native, onSessionChange } from "./api";
 import { modules, type ModuleId } from "../contracts/modules";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
@@ -226,7 +226,10 @@ export function useModule(module: ModuleId) {
         setError(null);
       }
     } catch (e) {
-      if (seq === sequence.current) setError(e);
+      if (seq === sequence.current) {
+        setError(e);
+        if ([401, 403].includes((e as any).status)) setData(null);
+      }
       throw e;
     }
   }, [module]);
@@ -237,9 +240,11 @@ export function useModule(module: ModuleId) {
       if (document.visibilityState === "visible") reload();
     }, 30000);
     window.addEventListener("focus", reload);
+    const stopWatchingSession = onSessionChange(reload);
     return () => {
       clearInterval(t);
       window.removeEventListener("focus", reload);
+      stopWatchingSession();
     };
   }, [refresh]);
   useEffect(() => {

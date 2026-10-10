@@ -1,5 +1,5 @@
 import { AppShell, PageHeading } from "../../../packages/web/AppShell";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   ArrowUpRight,
   FolderKanban,
@@ -24,6 +24,7 @@ import {
   configureServer,
   API_BASE,
   dateLabel,
+  onSessionChange,
 } from "../../../packages/web/api";
 import {
   Button,
@@ -57,15 +58,20 @@ export default function App() {
     new URLSearchParams(
       native ? location.hash.split("?")[1] : location.search,
     ).get("page") || "home";
+  const refreshSequence = useRef(0);
   const refresh = useCallback(async () => {
+    const sequence = ++refreshSequence.current;
     try {
-      setData(await api("platform", "/bootstrap"));
+      const next = await api("platform", "/bootstrap");
+      if (sequence !== refreshSequence.current) return;
+      setData(next);
       setError(null);
     } catch (e) {
+      if (sequence !== refreshSequence.current) return;
       setError(e);
       if ([401, 403].includes((e as any).status)) setData(null);
     } finally {
-      setLoading(false);
+      if (sequence === refreshSequence.current) setLoading(false);
     }
   }, []);
   useEffect(() => {
@@ -75,9 +81,11 @@ export default function App() {
       if (document.visibilityState === "visible") void refresh();
     }, 30000);
     window.addEventListener("focus", focus);
+    const stopWatchingSession = onSessionChange(focus);
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", focus);
+      stopWatchingSession();
     };
   }, [refresh]);
   useEffect(() => {

@@ -11,6 +11,7 @@ import type { Workspace } from "./types";
 import { api } from "./api";
 import { isNative, syncNativeReminders, clearNativeReminders } from "./native";
 import { App as NativeApp } from "@capacitor/app";
+import { onSessionChange } from "../../../packages/web/api";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { updateModalStack, type ModalSpec } from "../../../shared/workflow";
 interface Context {
@@ -88,11 +89,17 @@ export function WorkspaceProvider({
     return () => clearTimeout(timer);
   }, [notice]);
   useEffect(() => {
+    const reload = () => void refresh().catch(() => {});
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible")
-        void refresh().catch(() => {});
+      if (document.visibilityState === "visible") reload();
     }, 30000);
-    return () => clearInterval(timer);
+    window.addEventListener("focus", reload);
+    const stopWatchingSession = onSessionChange(reload);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", reload);
+      stopWatchingSession();
+    };
   }, [refresh]);
   useEffect(() => {
     if (!isNative) return;

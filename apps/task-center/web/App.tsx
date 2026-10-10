@@ -95,8 +95,15 @@ export default function App() {
     [filtersOpen, setFiltersOpen] = useState(false),
     [edit, setEdit] = useState<any>(undefined),
     [selected, setSelected] = useState(query().get("id") || "");
+  const previousIdentity = useRef<string | null>(null);
   useEffect(() => {
+    const identity = data ? `${data.user.id}:${data.user.role}` : null;
     setEdit(undefined);
+    if (previousIdentity.current && previousIdentity.current !== identity) {
+      setSelected("");
+      replaceQuery({ id: undefined });
+    }
+    previousIdentity.current = identity;
   }, [data?.user.id, data?.user.role]);
   const person = (id: string) =>
     data?.users.find((u: any) => u.id === id) || { name: "成员" };
@@ -551,7 +558,12 @@ export default function App() {
         />
       )}
       {selected && data && !state.error && (
-        <Detail key={selected} id={selected} state={state} close={close} />
+        <Detail
+          key={`${data.user.id}:${data.user.role}:${selected}`}
+          id={selected}
+          state={state}
+          close={close}
+        />
       )}
     </ModuleFrame>
   );
@@ -720,7 +732,16 @@ function Detail({
         setError("");
       }
     } catch (e) {
-      if (seq === sequence.current) setError((e as Error).message);
+      if (seq === sequence.current) {
+        setError((e as Error).message);
+        if ([401, 403, 404].includes((e as any).status)) {
+          setTask(null);
+          setEdit(false);
+          setAction("");
+          setPreview(null);
+          setComment("");
+        }
+      }
     }
   };
   useEffect(() => {
@@ -728,8 +749,11 @@ function Detail({
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") void load();
     }, 30000);
+    const reload = () => void load();
+    window.addEventListener("focus", reload);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("focus", reload);
       ++sequence.current;
     };
   }, [id]);

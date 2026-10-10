@@ -11,7 +11,7 @@ import {
   Wallet,
   ListTodo,
 } from "lucide-react";
-import { api, href, mutate, native } from "./api";
+import { api, href, mutate, native, onSessionChange } from "./api";
 import { modules, type ModuleId } from "../contracts/modules";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
@@ -55,16 +55,18 @@ export function AppShell({
       return;
     }
     let alive = true;
-    const refresh = () =>
+    let sequence = 0;
+    const refresh = () => {
+      const current = ++sequence;
       void api("platform", "/bootstrap")
         .then((d) => {
-          if (alive) {
+          if (alive && current === sequence) {
             setDirectory(d);
             setError("");
           }
         })
         .catch((e) => {
-          if (alive) {
+          if (alive && current === sequence) {
             setDirectory(null);
             setError(
               e.status === 401
@@ -73,15 +75,18 @@ export function AppShell({
             );
           }
         });
+    };
     refresh();
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") refresh();
     }, 30000);
     window.addEventListener("focus", refresh);
+    const stopWatchingSession = onSessionChange(refresh);
     return () => {
       alive = false;
       clearInterval(timer);
       window.removeEventListener("focus", refresh);
+      stopWatchingSession();
     };
   }, [platform]);
   useEffect(() => {

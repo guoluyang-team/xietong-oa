@@ -27,6 +27,14 @@ export const href = (module = "platform", tail = "") =>
     : (module === "platform" ? "/" : "/" + module + "/") + tail;
 export const url = (module: string, path: string) =>
   API_BASE + "/api/" + module + "/v1" + path;
+const sessionChangeKey = "oa-session-change";
+export function onSessionChange(refresh: () => void) {
+  const changed = (event: StorageEvent) => {
+    if (event.key === sessionChangeKey) refresh();
+  };
+  window.addEventListener("storage", changed);
+  return () => window.removeEventListener("storage", changed);
+}
 export async function api<T = any>(
   module: string,
   path: string,
@@ -53,7 +61,16 @@ export async function api<T = any>(
       status: response.status,
     });
   }
-  return response.json();
+  const data = await response.json();
+  if (module === "platform" && ["/auth/login", "/auth/logout"].includes(path)) {
+    // Other open applications must discard the previous account's page state.
+    try {
+      localStorage.setItem(sessionChangeKey, crypto.randomUUID());
+    } catch {
+      // Focus and periodic refresh remain available when storage is disabled.
+    }
+  }
+  return data;
 }
 export const mutate = (
   module: string,

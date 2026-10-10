@@ -17,6 +17,7 @@
     "format": "prettier --write apps packages scripts/oa-*.ts",
     "db:provision": "tsx scripts/oa-database.ts provision",
     "build:module": "tsx scripts/oa-build.ts",
+    "verify:artifacts": "tsx scripts/oa-verify-artifacts.ts",
     "start:module": "tsx scripts/oa-start.ts",
     "db:seed": "tsx scripts/oa-seed.ts",
     "db:bootstrap": "tsx apps/platform/server/bootstrap.ts",
