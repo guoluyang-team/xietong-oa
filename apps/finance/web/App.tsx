@@ -4,6 +4,7 @@ import {
   expenseActions,
   expenseStates,
   canReadCompanyExpense,
+  canApply,
 } from "../shared/policy";
 import React, { useState, useEffect, useRef } from "react";
 import {
@@ -29,7 +30,6 @@ import {
   Modal,
   Badge,
   Empty,
-  People,
   Download,
   FilePreview,
 } from "../../../packages/web/ui";
@@ -47,11 +47,7 @@ const status = Object.fromEntries(
   Object.entries(expenseStates).map(([k, v]) => [k, [v.label, v.tone]]),
 );
 const nextPerson = (e: any) =>
-  ["draft", "supplement", "posted"].includes(e.status)
-    ? e.applicant_id
-    : e.status === "submitted"
-      ? e.reviewer_id
-      : null;
+  ["draft", "supplement", "posted"].includes(e.status) ? e.applicant_id : null;
 export default function App() {
   const state = useModule("finance"),
     { data, act } = state;
@@ -78,10 +74,7 @@ export default function App() {
     mine = expenses.filter((e: any) => e.applicant_id === uid),
     company = expenses.filter((e: any) => canReadCompanyExpense(data.user, e));
   const pendingReview = company.filter(
-    (e: any) =>
-      e.reviewer_id === uid &&
-      e.applicant_id !== uid &&
-      e.status === "submitted",
+    (e: any) => e.applicant_id !== uid && e.status === "submitted",
   );
   const pendingPost = company.filter(
     (e: any) => e.applicant_id !== uid && e.status === "approved",
@@ -161,7 +154,7 @@ export default function App() {
   const stats =
     role === "admin"
       ? [
-          ["待我审核", pendingReview.length, "review", "", ClipboardCheck],
+          ["待审核", pendingReview.length, "review", "", ClipboardCheck],
           [
             "待财务报销",
             company.filter((e: any) => e.status === "approved").length,
@@ -239,6 +232,36 @@ export default function App() {
               CheckCircle2,
             ],
           ];
+  const renderReceipt = (r: any) => (
+    <div className="oa-file-line" key={r.id}>
+      <FileText size={18} />
+      <div>
+        <button className="oa-text-link" onClick={() => setPreview(r)}>
+          {r.name}
+        </button>
+        <small className="oa-sub">
+          {r.kind === "supplement" ? "补充材料" : "费用凭证"} · {bytes(r.size)}
+        </small>
+      </div>
+      <Download
+        module="finance"
+        path={"/receipts/" + r.id + "/content?download=1"}
+        name={r.name}
+      >
+        <DownloadIcon size={15} />
+        下载
+      </Download>
+      {allowed?.edit && (
+        <button
+          className="oa-icon"
+          aria-label={"移除" + r.name}
+          onClick={() => setAction("receipt:" + r.id)}
+        >
+          <Trash2 size={16} />
+        </button>
+      )}
+    </div>
+  );
   const pageCount = Math.max(1, Math.ceil(visible.length / 20)),
     currentPage = Math.min(page, pageCount),
     pageItems = visible.slice((currentPage - 1) * 20, currentPage * 20);
@@ -260,10 +283,12 @@ export default function App() {
               费用类别
             </Button>
           )}
-          <Button onClick={() => setEdit(null)}>
-            <Plus size={16} />
-            新建申请
-          </Button>
+          {role === "member" && (
+            <Button onClick={() => setEdit(null)}>
+              <Plus size={16} />
+              新建申请
+            </Button>
+          )}
         </>
       }
     >
@@ -283,7 +308,7 @@ export default function App() {
               </strong>
               <p>
                 {role === "admin"
-                  ? "处理指定审核任务，查看公司已提交申请与财务记录。"
+                  ? "审核报销申请，查看财务记录。"
                   : role === "accountant"
                     ? "办理审核通过的申请，跟进补充材料与到账确认。"
                     : "提交申请、补充材料，在收到报销款后确认到账。"}
@@ -413,14 +438,14 @@ export default function App() {
                                   ? "流程已结束"
                                   : e.status === "approved"
                                     ? "财务人员"
-                                    : person(nextPerson(e))}
+                                    : e.status === "submitted"
+                                      ? "审核人员"
+                                      : person(nextPerson(e))}
                               </span>
                               <span className="oa-sub">
-                                {e.needs_reassignment
-                                  ? "审核人失效，需移交"
-                                  : e.status === "draft" && e.return_reason
-                                    ? "退回修改后重新审核"
-                                    : hint(e)}
+                                {e.status === "draft" && e.return_reason
+                                  ? "退回修改后重新审核"
+                                  : hint(e)}
                               </span>
                             </td>
                             <td>
@@ -441,7 +466,7 @@ export default function App() {
                 {!visible.length && (
                   <Empty>
                     {activeTab === "review"
-                      ? "暂无待你审核的申请"
+                      ? "暂无待审核的申请"
                       : activeTab === "posting"
                         ? "暂无待办理的报销"
                         : query || filter
@@ -497,7 +522,7 @@ export default function App() {
           )}
         </>
       )}
-      {edit !== undefined && (
+      {edit !== undefined && data && canApply(data.user) && (
         <ExpenseEditor
           state={state}
           expense={edit}
@@ -562,20 +587,17 @@ export default function App() {
               <small>申请人</small>
               {person(detail.applicant_id)}
             </div>
-            <div>
-              <small>审核人</small>
-              {person(detail.reviewer_id)}
-            </div>
+            {detail.reviewed_by && (
+              <div>
+                <small>审核人</small>
+                {person(detail.reviewed_by)}
+              </div>
+            )}
             <div>
               <small>关联项目</small>
               {detail.project_name || "未关联"}
             </div>
           </div>
-          {detail.needs_reassignment && (
-            <p className="oa-context-note">
-              审核人已失效，请由审核与管理人员移交。
-            </p>
-          )}
           {detail.legacy_status === "reversed" && (
             <p className="oa-context-note">
               此单为升级前已冲销的历史记录，按历史单据归档，不代表申请人确认到账。原台账与处理记录完整保留。
@@ -585,102 +607,102 @@ export default function App() {
             <p className="oa-prose">{detail.description}</p>
           )}
           <h3 className="oa-section-title">费用明细</h3>
-          <div className="oa-panel oa-table-wrap">
-            <table className="oa-table">
-              <thead>
-                <tr>
-                  <th>费用类别</th>
-                  <th>发生日期</th>
-                  <th>费用说明</th>
-                  <th>金额（元）</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detail.items.map((i: any) => (
-                  <tr key={i.id}>
-                    <td>{i.category_name}</td>
-                    <td>{i.expense_date}</td>
-                    <td style={{ whiteSpace: "normal", minWidth: 140 }}>
-                      {i.description}
-                    </td>
-                    <td className="oa-money">{amount(i.amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="finance-line-list">
+            {detail.items.map((item: any, index: number) => {
+              const receipts = detail.receipts.filter(
+                (r: any) => r.expense_item_id === item.id,
+              );
+              return (
+                <section
+                  className="finance-line-card"
+                  key={item.id}
+                  aria-label={`第${index + 1}项费用明细`}
+                >
+                  <header>
+                    <div>
+                      <span className="finance-line-index">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <strong>{item.category_name}</strong>
+                      <small>{item.expense_date}</small>
+                    </div>
+                    <strong className="oa-money">
+                      ¥ {amount(item.amount)}
+                    </strong>
+                  </header>
+                  <p className="finance-line-description">{item.description}</p>
+                  <div className="finance-line-receipts">
+                    <h4>
+                      <Paperclip size={15} />
+                      费用凭证 <Badge>{receipts.length}</Badge>
+                    </h4>
+                    {receipts.map(renderReceipt)}
+                    {!receipts.length && (
+                      <p className="oa-muted">尚未添加凭证</p>
+                    )}
+                    {(allowed?.edit || allowed?.supplement) && (
+                      <Form
+                        submit={
+                          allowed.supplement ? "上传补充凭证" : "上传凭证"
+                        }
+                        onSubmit={async (f) => {
+                          let revision = detail.revision;
+                          try {
+                            for (const file of f.getAll("receipts") as File[]) {
+                              if (!file.size) continue;
+                              const body = new FormData();
+                              body.set("file", file);
+                              const result = await act(
+                                `/expenses/${detail.id}/items/${item.id}/receipts`,
+                                body,
+                                "POST",
+                                "凭证已上传",
+                                { "If-Match": String(revision) },
+                              );
+                              revision = result.revision;
+                            }
+                          } finally {
+                            await open(detail.id);
+                          }
+                        }}
+                      >
+                        <Field label={`第${index + 1}项费用凭证`}>
+                          <input
+                            type="file"
+                            name="receipts"
+                            multiple
+                            required
+                          />
+                        </Field>
+                      </Form>
+                    )}
+                  </div>
+                </section>
+              );
+            })}
           </div>
           <div className="oa-total">
             <span>申请金额</span>¥ {amount(detail.total)}
           </div>
-          <h3 className="oa-section-title">
-            凭证与补充材料 <Badge>{detail.receipts.length}</Badge>
-          </h3>
-          {detail.receipts.map((r: any) => (
-            <div className="oa-file-line" key={r.id}>
-              <FileText size={19} />
-              <div>
-                <button className="oa-text-link" onClick={() => setPreview(r)}>
-                  {r.name}
-                </button>
-                <small className="oa-sub">
-                  {r.kind === "supplement" ? "补充材料" : "申请凭证"} ·{" "}
-                  {bytes(r.size)}
-                </small>
-              </div>
-              <Download
-                module="finance"
-                path={"/receipts/" + r.id + "/content?download=1"}
-                name={r.name}
-              >
-                <DownloadIcon size={15} />
-                下载
-              </Download>
-              {allowed?.edit && (
-                <button
-                  className="oa-icon"
-                  aria-label={"移除" + r.name}
-                  onClick={() => setAction("receipt:" + r.id)}
-                >
-                  <Trash2 size={16} />
-                </button>
-              )}
-            </div>
-          ))}
-          {!detail.receipts.length && <p className="oa-muted">尚未上传凭证</p>}
-          {(allowed?.edit || allowed?.supplement) && (
-            <Form
-              submit={allowed.supplement ? "上传补充材料" : "上传凭证"}
-              onSubmit={async (f) => {
-                let revision = detail.revision;
-                try {
-                  for (const file of f.getAll("receipts") as File[]) {
-                    if (!file.size) continue;
-                    const body = new FormData();
-                    body.set("file", file);
-                    const result = await act(
-                      "/expenses/" + detail.id + "/receipts",
-                      body,
-                      "POST",
-                      "材料已上传",
-                      { "If-Match": String(revision) },
-                    );
-                    revision = result.revision;
-                  }
-                } finally {
-                  await open(detail.id);
-                }
-              }}
-            >
-              <Field
-                label={
-                  allowed.supplement
-                    ? "只补充材料，原申请内容保持不变"
-                    : "选择报销凭证"
-                }
-              >
-                <input type="file" name="receipts" multiple required />
-              </Field>
-            </Form>
+          {detail.receipts.some((r: any) => !r.expense_item_id) && (
+            <section className="finance-line-card">
+              <h3 className="oa-section-title">待归类凭证</h3>
+              {detail.receipts
+                .filter((r: any) => !r.expense_item_id)
+                .map((r: any) => (
+                  <div key={r.id}>
+                    {renderReceipt(r)}
+                    {allowed?.edit && (
+                      <Button
+                        secondary
+                        onClick={() => setAction("assign:" + r.id)}
+                      >
+                        选择费用明细
+                      </Button>
+                    )}
+                  </div>
+                ))}
+            </section>
           )}
           {allowed?.supplement && (
             <div className="finance-supplement">
@@ -766,11 +788,6 @@ export default function App() {
                 <Button onClick={() => setAction("approve")}>审核通过</Button>
               </>
             )}
-            {allowed?.reassign && (
-              <Button secondary onClick={() => setAction("reassign")}>
-                移交审核
-              </Button>
-            )}
             {allowed?.return && (
               <>
                 <Button
@@ -816,20 +833,21 @@ export default function App() {
           title={
             action.startsWith("receipt:")
               ? "移除凭证"
-              : (
-                  {
-                    submit: "提交审核",
-                    approve: "审核通过",
-                    reject: "退回草稿",
-                    reassign: "移交审核",
-                    "return-draft": "退回草稿 · 需要重新审核",
-                    "return-supplement": "要求补充材料 · 无需重新审核",
-                    post: "完成报销并记账",
-                    confirm: "确认到账并归档",
-                    "report-payment": "反馈未到账",
-                    "verify-payment": "核对历史付款",
-                  } as any
-                )[action]
+              : action.startsWith("assign:")
+                ? "选择费用明细"
+                : (
+                    {
+                      submit: "提交审核",
+                      approve: "审核通过",
+                      reject: "退回草稿",
+                      "return-draft": "退回草稿 · 需要重新审核",
+                      "return-supplement": "要求补充材料 · 无需重新审核",
+                      post: "完成报销并记账",
+                      confirm: "确认到账并归档",
+                      "report-payment": "反馈未到账",
+                      "verify-payment": "核对历史付款",
+                    } as any
+                  )[action]
           }
           onClose={() => setAction("")}
         >
@@ -842,7 +860,10 @@ export default function App() {
                 body: any = {};
               if (action.startsWith("receipt:"))
                 path = "/receipts/" + action.slice(8);
-              else if (["approve", "reject"].includes(action)) {
+              else if (action.startsWith("assign:")) {
+                path = "/receipts/" + action.slice(7) + "/assign";
+                body = { expense_item_id: f.get("expense_item_id") };
+              } else if (["approve", "reject"].includes(action)) {
                 path = "/expenses/" + eid + "/review";
                 body = {
                   approve: action === "approve",
@@ -851,12 +872,7 @@ export default function App() {
               } else if (action.startsWith("return-")) {
                 path = "/expenses/" + eid + "/return";
                 body = { mode: action.slice(7), reason: f.get("note") };
-              } else if (action === "reassign")
-                body = {
-                  reviewer_id: f.get("reviewer"),
-                  reason: f.get("note"),
-                };
-              else if (action === "post")
+              } else if (action === "post")
                 body = {
                   posting_date: f.get("posting_date"),
                   payment_date: f.get("payment_date"),
@@ -893,7 +909,7 @@ export default function App() {
             )}
             {action === "return-draft" && (
               <p className="oa-context-note">
-                申请人可修改原申请，重新提交后必须再次审核。退回后此单将从你的公司查询中隐藏。
+                申请人可修改原申请，重新提交后必须再次审核。
               </p>
             )}
             {action === "return-supplement" && (
@@ -938,23 +954,15 @@ export default function App() {
                 此单已有历史台账，本次只核对付款信息，不会重复记账。
               </p>
             )}
-            {action === "reassign" && (
-              <Field label="新审核人">
-                <select name="reviewer" required defaultValue="">
+            {action.startsWith("assign:") && (
+              <Field label="对应费用明细">
+                <select name="expense_item_id" required defaultValue="">
                   <option value="">请选择</option>
-                  {data.users
-                    .filter(
-                      (u: any) =>
-                        u.active &&
-                        u.role === "admin" &&
-                        u.id !== detail.applicant_id &&
-                        u.id !== detail.reviewer_id,
-                    )
-                    .map((u: any) => (
-                      <option value={u.id} key={u.id}>
-                        {u.name}
-                      </option>
-                    ))}
+                  {detail.items.map((item: any, index: number) => (
+                    <option key={item.id} value={item.id}>
+                      {index + 1}. {item.description} · ¥{amount(item.amount)}
+                    </option>
+                  ))}
                 </select>
               </Field>
             )}
@@ -965,7 +973,6 @@ export default function App() {
               "return-supplement",
               "post",
               "report-payment",
-              "reassign",
             ].includes(action) && (
               <Field
                 label={
@@ -973,11 +980,9 @@ export default function App() {
                     ? "需要补充的材料及原因"
                     : ["reject", "return-draft"].includes(action)
                       ? "退回原因"
-                      : action === "reassign"
-                        ? "移交原因"
-                        : action === "report-payment"
-                          ? "未到账情况说明"
-                          : "处理说明（选填）"
+                      : action === "report-payment"
+                        ? "未到账情况说明"
+                        : "处理说明（选填）"
                 }
               >
                 <textarea
@@ -988,7 +993,6 @@ export default function App() {
                     "return-draft",
                     "return-supplement",
                     "report-payment",
-                    "reassign",
                   ].includes(action)}
                   rows={3}
                 />
@@ -1034,23 +1038,22 @@ function ExpenseEditor({
   saved: (id: string) => Promise<void>;
 }) {
   const { data, act } = state;
-  const active = data.categories.filter((c: any) => c.active),
-    [items, setItems] = useState<any[]>(
-      () =>
-        expense?.items.map((i: any) => ({ ...i })) || [
-          {
-            category_id: active[0]?.id || "",
-            expense_date: today(),
-            description: "",
-            amount: "",
-          },
-        ],
-    );
-  const [reviewer, setReviewer] = useState(expense?.reviewer_id || ""),
-    [project, setProject] = useState(expense?.project_id || ""),
+  const active = data.categories.filter((c: any) => c.active);
+  const blank = () => ({
+    clientKey: crypto.randomUUID(),
+    category_id: active[0]?.id || "",
+    expense_date: today(),
+    description: "",
+    amount: "",
+  });
+  const [items, setItems] = useState<any[]>(
+    () =>
+      expense?.items.map((i: any) => ({ ...i, clientKey: i.id })) || [blank()],
+  );
+  const [project, setProject] = useState(expense?.project_id || ""),
     [projects, setProjects] = useState<any[]>([]),
-    [projectError, setProjectError] = useState(""),
-    [draftId, setDraftId] = useState(expense?.id || ""),
+    [projectError, setProjectError] = useState("");
+  const [draftId, setDraftId] = useState(expense?.id || ""),
     [draftRevision, setDraftRevision] = useState(expense?.revision);
   const [uploadedFiles] = useState(() => new Set<string>());
   useEffect(() => {
@@ -1063,7 +1066,7 @@ function ExpenseEditor({
   }, []);
   const update = (index: number, key: string, value: string) =>
     setItems((old) =>
-      old.map((i, n) => (n === index ? { ...i, [key]: value } : i)),
+      old.map((item, i) => (i === index ? { ...item, [key]: value } : item)),
     );
   return (
     <Modal title={expense ? "编辑报销单" : "新建报销单"} wide onClose={close}>
@@ -1074,10 +1077,10 @@ function ExpenseEditor({
           const payload = {
             title: f.get("title"),
             description: f.get("description"),
-            reviewer_id: reviewer,
             project_id: project || null,
             items: items.map(
-              ({ category_id, expense_date, description, amount }) => ({
+              ({ id, category_id, expense_date, description, amount }) => ({
+                ...(id ? { id } : {}),
                 category_id,
                 expense_date,
                 description,
@@ -1096,17 +1099,21 @@ function ExpenseEditor({
           setDraftId(eid);
           let revision = result.revision;
           setDraftRevision(revision);
-          for (const file of f.getAll("receipts") as File[])
-            if (
-              file.size &&
-              !uploadedFiles.has(
-                `${file.name}:${file.size}:${file.lastModified}`,
-              )
-            ) {
+          setItems((old) =>
+            old.map((item, index) => ({ ...item, id: result.items[index].id })),
+          );
+          for (let index = 0; index < items.length; index++) {
+            const item = items[index],
+              itemId = result.items[index].id;
+            for (const file of f.getAll(
+              "receipts-" + item.clientKey,
+            ) as File[]) {
+              const key = `${itemId}:${file.name}:${file.size}:${file.lastModified}`;
+              if (!file.size || uploadedFiles.has(key)) continue;
               const body = new FormData();
               body.set("file", file);
               const uploaded = await act(
-                "/expenses/" + eid + "/receipts",
+                `/expenses/${eid}/items/${itemId}/receipts`,
                 body,
                 "POST",
                 "凭证已上传",
@@ -1114,10 +1121,9 @@ function ExpenseEditor({
               );
               revision = uploaded.revision;
               setDraftRevision(revision);
-              uploadedFiles.add(
-                `${file.name}:${file.size}:${file.lastModified}`,
-              );
+              uploadedFiles.add(key);
             }
+          }
           await saved(eid);
         }}
       >
@@ -1127,123 +1133,137 @@ function ExpenseEditor({
             defaultValue={expense?.title}
             maxLength={160}
             required
-            placeholder="例如：传感器试验材料采购"
+            placeholder="例如：客户现场差旅报销"
           />
         </Field>
-        <div className="oa-grid">
-          <Field label="审核人">
-            <People
-              users={data.users.filter(
-                (u: any) => u.role === "admin" && u.id !== data.user.id,
-              )}
-              value={reviewer}
-              onChange={setReviewer}
-              required
-              label="报销审核人"
-            />
-          </Field>
-          <Field label="关联项目">
-            <select
-              value={project}
-              onChange={(e) => setProject(e.target.value)}
-            >
-              <option value="">不关联项目</option>
-              {expense?.project_id &&
-                !projects.some((p) => p.id === expense.project_id) && (
-                  <option value={expense.project_id}>
-                    {expense.project_name}
-                  </option>
-                )}
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
+        <Field label="关联项目">
+          <select value={project} onChange={(e) => setProject(e.target.value)}>
+            <option value="">不关联项目</option>
+            {expense?.project_id &&
+              !projects.some((p) => p.id === expense.project_id) && (
+                <option value={expense.project_id}>
+                  {expense.project_name}
                 </option>
-              ))}
-            </select>
-          </Field>
-        </div>
+              )}
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
         {projectError && <p className="oa-muted">{projectError}</p>}
         <h3 className="oa-section-title">费用明细</h3>
-        <div className="oa-expense-items">
-          {items.map((item, index) => (
-            <div key={index} className="oa-expense-item">
-              <Field label="费用类别">
-                <select
-                  aria-label={"第" + (index + 1) + "项费用类别"}
-                  required
-                  value={item.category_id}
-                  onChange={(e) => update(index, "category_id", e.target.value)}
-                >
-                  <option value="">请选择</option>
-                  {active.map((c: any) => (
-                    <option value={c.id} key={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="发生日期">
-                <input
-                  type="date"
-                  required
-                  max={today()}
-                  value={item.expense_date}
-                  onChange={(e) =>
-                    update(index, "expense_date", e.target.value)
-                  }
-                />
-              </Field>
-              <Field label="金额（元）">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  required
-                  pattern="[0-9]+(\.[0-9]{1,2})?"
-                  placeholder="0.00"
-                  value={item.amount}
-                  onChange={(e) => update(index, "amount", e.target.value)}
-                />
-              </Field>
-              <button
-                type="button"
-                className="oa-icon"
-                disabled={items.length === 1}
-                aria-label={"删除第" + (index + 1) + "项费用"}
-                onClick={() =>
-                  setItems((old) => old.filter((_, i) => i !== index))
-                }
+        <div className="finance-line-list">
+          {items.map((item, index) => {
+            const receipts =
+              expense?.receipts.filter(
+                (r: any) => r.expense_item_id === item.id,
+              ) || [];
+            return (
+              <section
+                className="finance-line-card"
+                key={item.clientKey}
+                aria-label={`第${index + 1}项费用`}
               >
-                <Trash2 size={16} />
-              </button>
-              <label className="oa-field item-description">
-                <span>费用说明</span>
-                <input
-                  required
-                  maxLength={300}
-                  value={item.description}
-                  placeholder="填写用途、数量等信息"
-                  onChange={(e) => update(index, "description", e.target.value)}
-                />
-              </label>
-            </div>
-          ))}
+                <header>
+                  <strong>
+                    <span className="finance-line-index">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    费用明细
+                  </strong>
+                  <button
+                    type="button"
+                    className="oa-icon"
+                    disabled={items.length === 1 || receipts.length > 0}
+                    aria-label={`删除第${index + 1}项费用`}
+                    onClick={() =>
+                      setItems((old) => old.filter((_, i) => i !== index))
+                    }
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </header>
+                <div className="finance-line-fields">
+                  <Field label="费用类别">
+                    <select
+                      aria-label={`第${index + 1}项费用类别`}
+                      required
+                      value={item.category_id}
+                      onChange={(e) =>
+                        update(index, "category_id", e.target.value)
+                      }
+                    >
+                      <option value="">请选择</option>
+                      {active.map((c: any) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="发生日期">
+                    <input
+                      aria-label={`第${index + 1}项发生日期`}
+                      type="date"
+                      required
+                      max={today()}
+                      value={item.expense_date}
+                      onChange={(e) =>
+                        update(index, "expense_date", e.target.value)
+                      }
+                    />
+                  </Field>
+                  <Field label="金额（元）">
+                    <input
+                      aria-label={`第${index + 1}项金额`}
+                      type="text"
+                      inputMode="decimal"
+                      required
+                      pattern="[0-9]+(\.[0-9]{1,2})?"
+                      placeholder="0.00"
+                      value={item.amount}
+                      onChange={(e) => update(index, "amount", e.target.value)}
+                    />
+                  </Field>
+                </div>
+                <Field label="费用说明">
+                  <input
+                    aria-label={`第${index + 1}项费用说明`}
+                    required
+                    maxLength={300}
+                    value={item.description}
+                    placeholder="例如：高铁车票、酒店住宿"
+                    onChange={(e) =>
+                      update(index, "description", e.target.value)
+                    }
+                  />
+                </Field>
+                <div className="finance-line-receipts">
+                  <Field label={`第${index + 1}项费用凭证`}>
+                    <input
+                      name={"receipts-" + item.clientKey}
+                      type="file"
+                      multiple
+                    />
+                  </Field>
+                  {receipts.map((r: any) => (
+                    <p key={r.id} className="oa-muted">
+                      <Paperclip size={13} /> {r.name}
+                    </p>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </div>
         <div className="oa-toolbar" style={{ marginTop: 15 }}>
           <Button
             type="button"
             secondary
             disabled={items.length >= 100}
-            onClick={() =>
-              setItems((old) => [
-                ...old,
-                {
-                  category_id: active[0]?.id || "",
-                  expense_date: today(),
-                  description: "",
-                  amount: "",
-                },
-              ])
-            }
+            onClick={() => setItems((old) => [...old, blank()])}
           >
             <Plus size={15} />
             添加明细
@@ -1262,9 +1282,6 @@ function ExpenseEditor({
             maxLength={4000}
             rows={3}
           />
-        </Field>
-        <Field label="添加报销凭证">
-          <input name="receipts" type="file" multiple />
         </Field>
       </Form>
     </Modal>

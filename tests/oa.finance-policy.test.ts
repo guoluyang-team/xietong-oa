@@ -6,6 +6,7 @@ import {
   expenseActions,
   expenseStates,
   financeViews,
+  canApply,
 } from "../apps/finance/shared/policy.ts";
 for (const role of ["member", "admin", "accountant"]) {
   test(`财务六状态可见性和职责分离：${role}`, () => {
@@ -26,18 +27,16 @@ for (const role of ["member", "admin", "accountant"]) {
       assert.equal(canReadExpense(actor, other), expected);
       assert.equal(canReadCompanyExpense(actor, other), expected);
       const own = { ...other, applicant_id: "actor", reviewer_id: "other" };
-      assert.equal(canReadExpense(actor, own), true);
+      assert.equal(canReadExpense(actor, own), role === "member" || expected);
+      assert.equal(canApply(actor), role === "member");
       const actions = expenseActions(actor, own);
-      assert.equal(actions.edit, status === "draft");
-      assert.equal(actions.supplement, status === "supplement");
-      assert.equal(actions.confirm, status === "posted");
-      for (const key of [
-        "review",
-        "post",
-        "return",
-        "reassign",
-        "verifyPayment",
-      ] as const)
+      assert.equal(actions.edit, role === "member" && status === "draft");
+      assert.equal(
+        actions.supplement,
+        role === "member" && status === "supplement",
+      );
+      assert.equal(actions.confirm, role === "member" && status === "posted");
+      for (const key of ["review", "post", "return", "verifyPayment"] as const)
         assert.equal(actions[key], false);
       assert.equal(
         expenseActions(actor, other).review,
@@ -60,9 +59,13 @@ for (const role of ["member", "admin", "accountant"]) {
       financeViews(role).some((v) => v.id === "ledger"),
       role !== "member",
     );
+    assert.equal(
+      financeViews(role).some((v) => v.id === "mine"),
+      role === "member",
+    );
   });
 }
-test("历史未核对付款不能确认，非指定审核人不能审核", () => {
+test("历史未核对付款不能确认，任一审核人可审核待审核单据", () => {
   const e = { applicant_id: "a", reviewer_id: "b", status: "posted" };
   assert.equal(expenseActions({ id: "a", role: "member" }, e).confirm, false);
   assert.equal(
@@ -72,6 +75,6 @@ test("历史未核对付款不能确认，非指定审核人不能审核", () =>
   assert.equal(
     expenseActions({ id: "c", role: "admin" }, { ...e, status: "submitted" })
       .review,
-    false,
+    true,
   );
 });

@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS categories (
 );
 CREATE TABLE IF NOT EXISTS expenses (
  id CHAR(36) PRIMARY KEY, code VARCHAR(40) NOT NULL UNIQUE, title VARCHAR(160) NOT NULL, description TEXT NOT NULL,
- applicant_id CHAR(36) NOT NULL, reviewer_id CHAR(36) NOT NULL,
+ applicant_id CHAR(36) NOT NULL, reviewer_id CHAR(36), reviewed_by CHAR(36),
  project_id CHAR(36), project_name VARCHAR(160) NOT NULL DEFAULT '', project_code VARCHAR(40) NOT NULL DEFAULT '',
  status ENUM('draft','submitted','supplement','approved','posted','archived') NOT NULL DEFAULT 'draft',
  supplement_round INT NOT NULL DEFAULT 0, supplement_note VARCHAR(4000) NOT NULL DEFAULT '',
@@ -16,13 +16,14 @@ CREATE TABLE IF NOT EXISTS expenses (
 CREATE TABLE IF NOT EXISTS expense_items (
  id CHAR(36) PRIMARY KEY, expense_id CHAR(36) NOT NULL, category_id CHAR(36) NOT NULL, category_name VARCHAR(60) NOT NULL,
  expense_date DATE NOT NULL, description VARCHAR(300) NOT NULL, amount DECIMAL(14,2) NOT NULL, position INT NOT NULL,
- FOREIGN KEY(expense_id) REFERENCES expenses(id), FOREIGN KEY(category_id) REFERENCES categories(id), CHECK(amount > 0)
+ UNIQUE KEY item_expense (id,expense_id), FOREIGN KEY(expense_id) REFERENCES expenses(id), FOREIGN KEY(category_id) REFERENCES categories(id), CHECK(amount > 0)
 );
 CREATE TABLE IF NOT EXISTS receipts (
- id CHAR(36) PRIMARY KEY, expense_id CHAR(36) NOT NULL, name VARCHAR(240) NOT NULL, object_key VARCHAR(500) NOT NULL UNIQUE,
+ id CHAR(36) PRIMARY KEY, expense_id CHAR(36) NOT NULL, expense_item_id CHAR(36), name VARCHAR(240) NOT NULL, object_key VARCHAR(500) NOT NULL UNIQUE,
  mime_type VARCHAR(160) NOT NULL, size BIGINT NOT NULL, uploaded_by CHAR(36) NOT NULL,
  kind ENUM('original','supplement') NOT NULL DEFAULT 'original', supplement_round INT NOT NULL DEFAULT 0,
- created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(expense_id) REFERENCES expenses(id)
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(expense_id) REFERENCES expenses(id),
+ CONSTRAINT receipt_item_expense FOREIGN KEY(expense_item_id,expense_id) REFERENCES expense_items(id,expense_id)
 );
 CREATE TABLE IF NOT EXISTS expense_history (
  id CHAR(36) PRIMARY KEY, sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE, expense_id CHAR(36) NOT NULL, actor_id CHAR(36) NOT NULL,

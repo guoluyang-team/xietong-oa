@@ -158,7 +158,6 @@ const taskData = (title = "明确职责的任务") => ({
 const expenseData = (extra: any = {}) => ({
   title: "试验材料报销",
   description: "采购测试耗材",
-  reviewer_id: uid.carol,
   project_id: null,
   items: [
     {
@@ -181,7 +180,7 @@ async function expense(extra: any = {}, as = "alice") {
     .id as string;
 }
 async function submitExpense(eid: string, as = "alice") {
-  await ok("finance", "/expenses/" + eid + "/receipts", fileForm(), as);
+  await financeAct(eid, "receipts", fileForm(), as);
   await ok("finance", "/expenses/" + eid + "/submit", {}, as);
 }
 async function approvedExpense() {
@@ -1329,10 +1328,40 @@ const payment = {
 };
 const financeDetail = (id: string, as = "alice") =>
   ok("finance", "/expenses/" + id, undefined, as);
-const financeAct = (id: string, action: string, body: any, as = "alice") =>
-  ok("finance", "/expenses/" + id + "/" + action, body, as);
+const financeAct = async (
+  id: string,
+  action: string,
+  body: any,
+  as = "alice",
+) => {
+  if (action !== "receipts")
+    return ok("finance", "/expenses/" + id + "/" + action, body, as);
+  const detail = await financeDetail(id, as);
+  let first: any;
+  for (const item of detail.items) {
+    const result = await ok(
+      "finance",
+      `/expenses/${id}/items/${item.id}/receipts`,
+      body,
+      as,
+    );
+    first ||= result;
+  }
+  return first;
+};
+const receiptPath = async (id: string) =>
+  `/expenses/${id}/items/${(await financeDetail(id)).items[0].id}/receipts`;
+const editExpenseData = async (id: string, extra: any = {}) => {
+  const current = await financeDetail(id);
+  const result = expenseData(extra);
+  result.items = result.items.map((item: any, index: number) => ({
+    ...item,
+    id: current.items[index]?.id,
+  }));
+  return result;
+};
 test("智慧财务六状态：可见范围、职责分离与完整流程", async (t) => {
-  await t.test("金额按分计算，拒绝自审、非法日期与负数", async () => {
+  await t.test("金额按分计算，拒绝指定审核人、非法日期与负数", async () => {
     const eid = await expense();
     assert.equal((await financeDetail(eid)).total, "0.30");
     for (const extra of [
@@ -1412,7 +1441,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
     await financeAct(eid, "submit", {});
     for (const [path, body, method] of [
       [`/expenses/${eid}`, expenseData(), "PATCH"],
-      [`/expenses/${eid}/receipts`, fileForm(), "POST"],
+      [await receiptPath(eid), fileForm(), "POST"],
       [`/receipts/${r.id}`, {}, "DELETE"],
     ] as const) {
       assert.equal(
@@ -1421,19 +1450,9 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       );
     }
   });
-  await t.test("审核人只能通过或退回草稿，非指定审核人只能查阅", async () => {
+  await t.test("所有审核人均可处理待审核单据，记录实际处理人", async () => {
     const eid = await expense();
     await submitExpense(eid);
-    assert.equal(
-      (
-        await financeRequest(
-          `/expenses/${eid}/review`,
-          { approve: true },
-          "admin",
-        )
-      ).status,
-      403,
-    );
     assert.equal(
       (
         await financeRequest(
@@ -1458,8 +1477,9 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       eid,
       "review",
       { approve: false, note: "请调整明细" },
-      "carol",
+      "admin",
     );
+    assert.equal((await financeDetail(eid)).reviewed_by, uid.admin);
     assert.equal((await financeDetail(eid)).status, "draft");
     assert.equal(
       (await financeRequest(`/expenses/${eid}`, undefined, "carol")).status,
@@ -1468,7 +1488,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
     await ok(
       "finance",
       `/expenses/${eid}`,
-      expenseData({ title: "修改后重审" }),
+      await editExpenseData(eid, { title: "修改后重审" }),
       "alice",
       "PATCH",
     );
@@ -1493,7 +1513,12 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
     await ok(
       "finance",
       `/expenses/${eid}`,
-      expenseData({ items: [{ ...expenseData().items[0], amount: "1.00" }] }),
+      await editExpenseData(eid, {
+        items: [
+          { ...expenseData().items[0], amount: "1.00" },
+          expenseData().items[1],
+        ],
+      }),
       "alice",
       "PATCH",
     );
@@ -1504,7 +1529,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
     );
     await financeAct(eid, "review", { approve: true }, "carol");
     await financeAct(eid, "post", payment, "bob");
-    assert.equal((await financeDetail(eid)).total, "1.00");
+    assert.equal((await financeDetail(eid)).total, "1.20");
     assert.equal(
       (await financeDetail(eid)).receipts.length,
       before.receipts.length,
@@ -1633,9 +1658,16 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
         (await financeRequest(`/expenses/${eid}/post`, payment, as)).status,
         403,
       );
-    const own = await expense({}, "bob");
-    await submitExpense(own, "bob");
-    await financeAct(own, "review", { approve: true }, "carol");
+    for (const as of ["bob", "carol", "admin"])
+      assert.equal(
+        (await financeRequest("/expenses", expenseData(), as)).status,
+        403,
+      );
+    const own = await approvedExpense();
+    await dbs.finance.run("UPDATE expenses SET applicant_id=? WHERE id=?", [
+      uid.bob,
+      own,
+    ]);
     assert.equal(
       (await financeRequest(`/expenses/${own}/post`, payment, "bob")).status,
       403,
@@ -1712,7 +1744,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       409,
     );
     assert.equal(
-      (await financeRequest(`/expenses/${eid}/receipts`, fileForm(), "alice"))
+      (await financeRequest(await receiptPath(eid), fileForm(), "alice"))
         .status,
       409,
     );
@@ -1786,15 +1818,10 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       };
       await verify(`/expenses/${eid}`, expenseData(), "alice", "PATCH");
       await verify(`/receipts/${r.id}`, {}, "alice", "DELETE");
-      await verify(`/expenses/${eid}/receipts`, fileForm(), "alice");
+      await verify(await receiptPath(eid), fileForm(), "alice");
       await verify(`/expenses/${eid}/submit`, {}, "alice");
       await financeAct(eid, "submit", {});
       await verify(`/expenses/${eid}/review`, { approve: true }, "carol");
-      await verify(
-        `/expenses/${eid}/reassign`,
-        { reviewer_id: uid.admin, reason: "转交" },
-        "admin",
-      );
       await financeAct(eid, "review", { approve: true }, "carol");
       await verify(
         `/expenses/${eid}/return`,
@@ -1819,7 +1846,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       await verify(`/expenses/${eid}/confirm`, {}, "alice");
     },
   );
-  await t.test("审核人撤权后立即失效，可移交其他有效管理人员", async () => {
+  await t.test("审核人撤权立即失效，其他审核人直接接续处理", async () => {
     const eid = await expense();
     await submitExpense(eid);
     await ok(
@@ -1830,15 +1857,6 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       "PATCH",
     );
     try {
-      assert.ok(
-        (await ok("finance", "/bootstrap")).expenses.find(
-          (e: any) => e.id === eid,
-        ).needs_reassignment,
-      );
-      assert.equal(
-        (await ok("finance", `/expenses/${eid}`)).needs_reassignment,
-        true,
-      );
       assert.equal(
         (
           await financeRequest(
@@ -1849,17 +1867,8 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
         ).status,
         403,
       );
-      await financeAct(
-        eid,
-        "reassign",
-        { reviewer_id: uid.admin, reason: "原审核人不再承担审核" },
-        "admin",
-      );
-      assert.equal(
-        (await ok("finance", `/expenses/${eid}`)).needs_reassignment,
-        false,
-      );
       await financeAct(eid, "review", { approve: true }, "admin");
+      assert.equal((await financeDetail(eid)).reviewed_by, uid.admin);
     } finally {
       await ok(
         "platform",
@@ -1997,7 +2006,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
   });
   await t.test("旧撤回、作废和冲销入口不再绕过六状态流程", async () => {
     const eid = await expense();
-    for (const action of ["withdraw", "cancel", "reverse"])
+    for (const action of ["withdraw", "cancel", "reverse", "reassign"])
       assert.equal(
         (await financeRequest(`/expenses/${eid}/${action}`, {}, "alice"))
           .status,
@@ -2024,6 +2033,301 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       400,
     );
   });
+  await t.test(
+    "财务和审核账号不能新建，申请权限撤销后不能继续编辑提交",
+    async () => {
+      for (const as of ["admin", "carol", "bob"])
+        assert.equal(
+          (await financeRequest("/expenses", expenseData(), as)).status,
+          403,
+        );
+      const eid = await expense();
+      await ok(
+        "platform",
+        `/admin/users/${uid.alice}`,
+        await grants("alice", { finance: "accountant" }),
+        "admin",
+        "PATCH",
+      );
+      try {
+        assert.equal(
+          (await financeRequest(`/expenses/${eid}/submit`, {}, "alice")).status,
+          403,
+        );
+        assert.equal(
+          (
+            await financeRequest(
+              `/expenses/${eid}`,
+              expenseData(),
+              "alice",
+              "PATCH",
+            )
+          ).status,
+          403,
+        );
+        assert.ok(
+          !(
+            await ok("finance", "/bootstrap", undefined, "alice")
+          ).expenses.some((e: any) => e.id === eid),
+        );
+      } finally {
+        await ok(
+          "platform",
+          `/admin/users/${uid.alice}`,
+          await grants("alice", { finance: "member" }),
+          "admin",
+          "PATCH",
+        );
+      }
+    },
+  );
+  await t.test("不同审核人并发处理同一单据，只记录先成功的一人", async () => {
+    const eid = await expense();
+    await submitExpense(eid);
+    const headers = await financeVersion(`/expenses/${eid}`);
+    const actors = ["admin", "carol"];
+    const results = await Promise.all(
+      actors.map((as) =>
+        financeRequest(
+          `/expenses/${eid}/review`,
+          { approve: true },
+          as,
+          "POST",
+          headers,
+        ),
+      ),
+    );
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+    const detail = await financeDetail(eid);
+    assert.equal(
+      detail.reviewed_by,
+      uid[actors[results.findIndex((r) => r.status === 200)]],
+    );
+    assert.equal(
+      detail.history.filter((h: any) => h.action === "审核通过").length,
+      1,
+    );
+  });
+  await t.test(
+    "凭证分别归属于车票和酒店明细，调整金额及顺序不会串项",
+    async () => {
+      const eid = await expense({
+        items: [
+          {
+            ...expenseData().items[0],
+            description: "高铁车票",
+            amount: "280.00",
+          },
+          {
+            ...expenseData().items[1],
+            description: "酒店住宿",
+            amount: "620.00",
+          },
+        ],
+      });
+      let detail = await financeDetail(eid);
+      const [ticket, hotel] = detail.items;
+      const ticketReceipt = await ok(
+        "finance",
+        `/expenses/${eid}/items/${ticket.id}/receipts`,
+        fileForm("车票.txt", "车票"),
+        "alice",
+      );
+      assert.equal(
+        (await financeRequest(`/expenses/${eid}/submit`, {}, "alice")).status,
+        400,
+      );
+      const hotelReceipt = await ok(
+        "finance",
+        `/expenses/${eid}/items/${hotel.id}/receipts`,
+        fileForm("酒店.txt", "酒店"),
+        "alice",
+      );
+      detail = await financeDetail(eid);
+      const payload = expenseData({
+        items: [
+          {
+            ...expenseData().items[1],
+            id: hotel.id,
+            description: "酒店住宿",
+            amount: "600.00",
+          },
+          {
+            ...expenseData().items[0],
+            id: ticket.id,
+            description: "高铁车票",
+            amount: "280.00",
+          },
+        ],
+      });
+      await ok("finance", `/expenses/${eid}`, payload, "alice", "PATCH");
+      detail = await financeDetail(eid);
+      assert.deepEqual(
+        detail.items.map((i: any) => i.id),
+        [hotel.id, ticket.id],
+      );
+      assert.equal(detail.total, "880.00");
+      assert.equal(
+        detail.receipts.find((r: any) => r.id === ticketReceipt.id)
+          .expense_item_id,
+        ticket.id,
+      );
+      assert.equal(
+        detail.receipts.find((r: any) => r.id === hotelReceipt.id)
+          .expense_item_id,
+        hotel.id,
+      );
+      const foreign = await expense();
+      const foreignItem = (await financeDetail(foreign)).items[0];
+      assert.equal(
+        (
+          await financeRequest(
+            `/expenses/${eid}/items/${foreignItem.id}/receipts`,
+            fileForm(),
+            "alice",
+          )
+        ).status,
+        404,
+      );
+      assert.equal(
+        (
+          await financeRequest(
+            `/expenses/${eid}/items/${hotel.id}/receipts`,
+            fileForm(),
+            "publisher",
+          )
+        ).status,
+        403,
+      );
+      assert.equal(
+        (await financeRequest(`/expenses/${eid}/receipts`, fileForm(), "alice"))
+          .status,
+        404,
+      );
+      await assert.rejects(
+        dbs.finance.run("UPDATE receipts SET expense_item_id=? WHERE id=?", [
+          foreignItem.id,
+          ticketReceipt.id,
+        ]),
+      );
+      await financeAct(eid, "submit", {});
+    },
+  );
+  await t.test(
+    "带凭证的明细不可直接删除或替换，移除凭证后才能删除",
+    async () => {
+      const eid = await expense();
+      const detail = await financeDetail(eid);
+      const [first, second] = detail.items;
+      const receipt = await ok(
+        "finance",
+        `/expenses/${eid}/items/${first.id}/receipts`,
+        fileForm(),
+        "alice",
+      );
+      const payload = expenseData({
+        items: [{ ...expenseData().items[1], id: second.id }],
+      });
+      assert.equal(
+        (await financeRequest(`/expenses/${eid}`, payload, "alice", "PATCH"))
+          .status,
+        409,
+      );
+      const foreign = (await financeDetail(await expense())).items[0];
+      assert.equal(
+        (
+          await financeRequest(
+            `/expenses/${eid}`,
+            expenseData({
+              items: [{ ...expenseData().items[0], id: foreign.id }],
+            }),
+            "alice",
+            "PATCH",
+          )
+        ).status,
+        403,
+      );
+      assert.equal(
+        (
+          await financeRequest(
+            `/expenses/${eid}`,
+            expenseData({
+              items: [
+                { ...expenseData().items[0], id: first.id },
+                { ...expenseData().items[1], id: first.id },
+              ],
+            }),
+            "alice",
+            "PATCH",
+          )
+        ).status,
+        400,
+      );
+      await ok("finance", `/receipts/${receipt.id}`, {}, "alice", "DELETE");
+      await ok("finance", `/expenses/${eid}`, payload, "alice", "PATCH");
+      assert.deepEqual(
+        (await financeDetail(eid)).items.map((i: any) => i.id),
+        [second.id],
+      );
+    },
+  );
+  await t.test("历史未归类凭证只允许本人在草稿中关联到本单明细", async () => {
+    const eid = await expense();
+    const item = (await financeDetail(eid)).items[0];
+    const receipt = await ok(
+      "finance",
+      `/expenses/${eid}/items/${item.id}/receipts`,
+      fileForm(),
+      "alice",
+    );
+    await dbs.finance.run(
+      "UPDATE receipts SET expense_item_id=NULL WHERE id=?",
+      [receipt.id],
+    );
+    const path = `/receipts/${receipt.id}/assign`;
+    const foreign = (await financeDetail(await expense())).items[0];
+    assert.equal(
+      (await financeRequest(path, { expense_item_id: foreign.id }, "alice"))
+        .status,
+      404,
+    );
+    for (const as of ["admin", "bob", "publisher"])
+      assert.equal(
+        (await financeRequest(path, { expense_item_id: item.id }, as)).status,
+        403,
+      );
+    const version = await financeVersion(path);
+    for (const headers of [
+      {},
+      { "If-Match": "bad" },
+      { "If-Match": "0" },
+    ] as Record<string, string>[])
+      assert.ok(
+        [428, 409].includes(
+          (
+            await request(
+              "finance",
+              path,
+              { expense_item_id: item.id },
+              "alice",
+              "POST",
+              headers,
+            )
+          ).status,
+        ),
+      );
+    assert.deepEqual(await financeVersion(path), version);
+    await ok("finance", path, { expense_item_id: item.id }, "alice");
+    assert.equal(
+      (await financeDetail(eid)).receipts[0].expense_item_id,
+      item.id,
+    );
+    assert.equal(
+      (await financeRequest(path, { expense_item_id: item.id }, "alice"))
+        .status,
+      409,
+    );
+  });
   await t.test("首页财务待办严格按本人及职责计数", async () => {
     for (const as of ["alice", "admin", "bob"]) {
       const summary = await ok("finance", "/summary", undefined, as);
@@ -2032,6 +2336,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
         summary.mine,
         list.filter(
           (e: any) =>
+            as === "alice" &&
             e.applicant_id === uid[as] &&
             ["draft", "supplement"].includes(e.status),
         ).length,
@@ -2039,7 +2344,10 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       assert.equal(
         summary.confirmation,
         list.filter(
-          (e: any) => e.applicant_id === uid[as] && e.status === "posted",
+          (e: any) =>
+            as === "alice" &&
+            e.applicant_id === uid[as] &&
+            e.status === "posted",
         ).length,
       );
       assert.equal(
@@ -2047,9 +2355,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
         as === "admin"
           ? list.filter(
               (e: any) =>
-                e.reviewer_id === uid[as] &&
-                e.applicant_id !== uid[as] &&
-                e.status === "submitted",
+                e.applicant_id !== uid[as] && e.status === "submitted",
             ).length
           : 0,
       );

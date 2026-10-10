@@ -283,7 +283,7 @@ export async function seed() {
           body = [
             "请各项目负责人更新第四季度任务计划，确认负责人、验收人与起止日期。\n\n本周五前完成本轮计划确认；项目讨论请在对应项目聊天中进行。",
             "实验室设备维护安排在本周末进行。请提前登记使用需求，完成后填写设备使用记录。",
-            "请按材料、设备、差旅等类别填写费用明细，并上传相应凭证。提交后由指定审核人审核，审核通过后由财务记账。",
+            "请按材料、设备、差旅等类别填写费用明细，并上传相应凭证。提交后进入审核，审核通过后由财务办理报销。",
             "下周三下午举行技术分享会，请有意分享的同事提前准备主题与材料。",
           ][i];
         await notices.run(
@@ -333,7 +333,7 @@ export async function seed() {
             "320.00",
           ][i];
         await finance.run(
-          "INSERT INTO expenses(id,code,title,description,applicant_id,reviewer_id,status,total) VALUES(?,?,?,?,?,?,?,?)",
+          "INSERT INTO expenses(id,code,title,description,applicant_id,status,total) VALUES(?,?,?,?,?,?,?)",
           [
             eid,
             "BX-20261009-EX0" + i,
@@ -346,16 +346,16 @@ export async function seed() {
               "测试耗材采购",
             ][i],
             "费用明细及原始凭证已整理。",
-            i % 2 ? engineer.id : admin.id,
-            reviewer.id,
+            engineer.id,
             status,
             amount,
           ],
         );
+        const itemId = id();
         await finance.run(
           "INSERT INTO expense_items(id,expense_id,category_id,category_name,expense_date,description,amount,position) VALUES(?,?,?,?,?,?,?,0)",
           [
-            id(),
+            itemId,
             eid,
             cats[i % cats.length].id,
             cats[i % cats.length].name,
@@ -372,23 +372,20 @@ export async function seed() {
           );
         await putObject(key, body, "text/plain");
         await finance.run(
-          "INSERT INTO receipts(id,expense_id,name,object_key,mime_type,size,uploaded_by) VALUES(?,?,?,?,?,?,?)",
-          [
-            rid,
-            eid,
-            name,
-            key,
-            "text/plain",
-            body.length,
-            i % 2 ? engineer.id : admin.id,
-          ],
+          "INSERT INTO receipts(id,expense_id,expense_item_id,name,object_key,mime_type,size,uploaded_by) VALUES(?,?,?,?,?,?,?,?)",
+          [rid, eid, itemId, name, key, "text/plain", body.length, engineer.id],
         );
         if (i === 2)
           await finance.run(
             "UPDATE expenses SET supplement_round=1,return_reason='请补充交通费用说明' WHERE id=?",
             [eid],
           );
-        const applicant = i % 2 ? engineer.id : admin.id;
+        if (i >= 2)
+          await finance.run(
+            "UPDATE expenses SET reviewed_by=?,reviewed_at=NOW() WHERE id=?",
+            [reviewer.id, eid],
+          );
+        const applicant = engineer.id;
         const events = [
           [applicant, "创建报销单", ""],
           [applicant, "上传凭证", name],

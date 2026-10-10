@@ -359,22 +359,29 @@ function Home({ data }: { data: any }) {
             <span className="oa-muted">{financeError}</span>
           ) : financeCounts ? (
             <div className="oa-actions">
-              <a className="oa-text-link" href={href("finance", "?view=mine")}>
-                待完善 <Badge>{financeCounts.mine}</Badge>
-              </a>
-              <a
-                className="oa-text-link"
-                href={href("finance", "?view=mine&status=posted")}
-              >
-                待确认到账{" "}
-                <Badge tone="amber">{financeCounts.confirmation}</Badge>
-              </a>
+              {financeRole === "member" && (
+                <>
+                  <a
+                    className="oa-text-link"
+                    href={href("finance", "?view=mine")}
+                  >
+                    待完善 <Badge>{financeCounts.mine}</Badge>
+                  </a>
+                  <a
+                    className="oa-text-link"
+                    href={href("finance", "?view=mine&status=posted")}
+                  >
+                    待确认到账{" "}
+                    <Badge tone="amber">{financeCounts.confirmation}</Badge>
+                  </a>
+                </>
+              )}
               {financeRole === "admin" && (
                 <a
                   className="oa-text-link"
                   href={href("finance", "?view=review")}
                 >
-                  待我审核 <Badge>{financeCounts.review}</Badge>
+                  待审核 <Badge>{financeCounts.review}</Badge>
                 </a>
               )}
               {financeRole === "accountant" && (

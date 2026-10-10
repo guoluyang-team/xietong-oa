@@ -32,6 +32,9 @@ test("旧财务六状态迁移可重复执行，保留凭证、台账与历史�
       "CREATE TABLE expenses(id VARCHAR(30) PRIMARY KEY,status ENUM('draft','submitted','rejected','approved','posted','reversed','cancelled') NOT NULL DEFAULT 'draft',reviewed_at DATETIME)",
     );
     await root.query(
+      "CREATE TABLE expense_items(id CHAR(36) PRIMARY KEY,expense_id VARCHAR(30))",
+    );
+    await root.query(
       "CREATE TABLE receipts(id INT PRIMARY KEY,expense_id VARCHAR(30),object_key VARCHAR(100))",
     );
     await root.query(
@@ -53,8 +56,14 @@ test("旧财务六状态迁移可重复执行，保留凭证、台账与历史�
         status,
         status,
       ]);
+    const singleItem = "11111111-1111-4111-8111-111111111111";
+    const draftItem = "22222222-2222-4222-8222-222222222222";
     await root.query(
-      "INSERT INTO receipts VALUES(1,'posted','finance/original-file')",
+      "INSERT INTO expense_items VALUES(?, 'posted'),(?, 'draft'),('33333333-3333-4333-8333-333333333333','draft')",
+      [singleItem, draftItem],
+    );
+    await root.query(
+      "INSERT INTO receipts VALUES(1,'posted','finance/original-file'),(2,'draft','finance/unknown-line')",
     );
     await root.query(
       "INSERT INTO ledger VALUES(1,'posted',128.50),(2,'reversed',100),(3,'reversed',-100)",
@@ -83,12 +92,27 @@ test("旧财务六状态迁移可重复执行，保留凭证、台账与历史�
       before,
     );
     assert.equal(
-      (await db.one("SELECT * FROM receipts")).object_key,
+      (await db.one("SELECT * FROM receipts WHERE id=1")).object_key,
       "finance/original-file",
     );
     assert.equal(
       (await db.one("SELECT * FROM expense_history")).note,
       "原始历史",
+    );
+    assert.equal(
+      (await db.one("SELECT expense_item_id FROM receipts WHERE id=1"))
+        .expense_item_id,
+      singleItem,
+    );
+    assert.equal(
+      (await db.one("SELECT expense_item_id FROM receipts WHERE id=2"))
+        .expense_item_id,
+      null,
+    );
+    await assert.rejects(
+      root.query("UPDATE receipts SET expense_item_id=? WHERE id=1", [
+        draftItem,
+      ]),
     );
     await assert.rejects(
       root.query("UPDATE expenses SET status='rejected' WHERE id='draft'"),

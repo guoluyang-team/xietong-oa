@@ -130,6 +130,22 @@ test("六个模块示例初始化完整且重复执行不生成重复数据", as
         2,
       );
       assert.equal(
+        (
+          await dbs.finance.one(
+            "SELECT COUNT(*) AS n FROM receipts WHERE expense_item_id IS NULL",
+          )
+        ).n,
+        0,
+      );
+      assert.equal(
+        (
+          await dbs.finance.one(
+            "SELECT COUNT(*) AS n FROM expenses WHERE reviewer_id IS NOT NULL",
+          )
+        ).n,
+        0,
+      );
+      assert.equal(
         (await dbs["task-center"].one("SELECT COUNT(*) AS n FROM tasks")).n,
         20,
       );

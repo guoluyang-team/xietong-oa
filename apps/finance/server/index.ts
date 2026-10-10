@@ -2,6 +2,7 @@ import {
   canReadExpense,
   canAccount,
   canReview,
+  canApply,
   expenseActions,
 } from "../shared/policy.ts";
 import { fileURLToPath } from "node:url";
@@ -11,7 +12,6 @@ import {
   authenticate,
   identity,
   directory,
-  checkPeople,
 } from "../../../packages/server/identity.ts";
 import {
   assert,
@@ -78,24 +78,9 @@ async function access(
   return e;
 }
 function editable(e: any) {
+  assert(canApply(identity()), "当前账号不能提交报销申请", 403);
   assert(e.applicant_id === identity().id, "只有申请人可以修改报销单", 403);
   assert(e.status === "draft", "只有草稿可以修改", 409);
-}
-function checkReviewer(uid: string, applicant: string) {
-  checkPeople([uid]);
-  assert(uid !== applicant, "审核人不能是申请人");
-  assert(
-    directory().some((u) => u.id === uid && u.role === "admin"),
-    "请选择有报销审核权限的成员",
-  );
-}
-function needsReassignment(e: { status: string; reviewer_id: string }) {
-  return (
-    e.status === "submitted" &&
-    !directory().some(
-      (u) => u.id === e.reviewer_id && u.active && u.role === "admin",
-    )
-  );
 }
 async function history(
   db: DB,
@@ -119,6 +104,7 @@ async function history(
 }
 const itemSchema = z
   .object({
+    id: z.uuid().optional(),
     category_id: z.uuid(),
     expense_date: date,
     description: textField(300),
@@ -129,7 +115,6 @@ const expenseSchema = z
   .object({
     title: textField(160),
     description: z.string().max(4000).default(""),
-    reviewer_id: z.uuid(),
     project_id: z.uuid().nullable().default(null),
     items: z.array(itemSchema).min(1).max(100),
   })
@@ -166,10 +151,25 @@ async function saveItems(
     [],
     db,
   );
+  const existing = await rows(
+    "SELECT id FROM expense_items WHERE expense_id=?",
+    [eid],
+    db,
+  );
+  const retained = new Set<string>();
   let total = 0n;
-  const normalized = items.map((item, i) => {
+  const normalized = items.map((item, position) => {
     const c = categories.find((c) => c.id === item.category_id);
     assert(c, "费用类别不存在或已停用");
+    if (item.id) {
+      assert(
+        existing.some((i) => i.id === item.id),
+        "费用明细不属于此报销单",
+        403,
+      );
+      assert(!retained.has(item.id), "费用明细不能重复");
+      retained.add(item.id);
+    }
     const value = cents(item.amount);
     assert(
       value > 0n && value <= 9999999999n,
@@ -179,29 +179,45 @@ async function saveItems(
     total += value;
     return {
       ...item,
-      id: id(),
+      id: item.id || id(),
       category_name: c.name,
       amount: money(value),
-      position: i,
+      position,
     };
   });
   assert(total <= 999999999999n, "报销总金额超出上限");
-  await run("DELETE FROM expense_items WHERE expense_id=?", [eid], db);
-  for (const i of normalized)
-    await run(
-      "INSERT INTO expense_items(id,expense_id,category_id,category_name,expense_date,description,amount,position) VALUES(?,?,?,?,?,?,?,?)",
-      [
-        i.id,
-        eid,
-        i.category_id,
-        i.category_name,
-        i.expense_date,
-        i.description,
-        i.amount,
-        i.position,
-      ],
+  for (const old of existing) {
+    if (retained.has(old.id)) continue;
+    const receipt = await one(
+      "SELECT id FROM receipts WHERE expense_item_id=? LIMIT 1",
+      [old.id],
       db,
     );
+    assert(!receipt, "请先移除此费用明细下的凭证，再删除明细", 409);
+    await run("DELETE FROM expense_items WHERE id=?", [old.id], db);
+  }
+  for (const i of normalized) {
+    const values = [
+      i.category_id,
+      i.category_name,
+      i.expense_date,
+      i.description,
+      i.amount,
+      i.position,
+    ];
+    if (retained.has(i.id))
+      await run(
+        "UPDATE expense_items SET category_id=?,category_name=?,expense_date=?,description=?,amount=?,position=? WHERE id=? AND expense_id=?",
+        [...values, i.id, eid],
+        db,
+      );
+    else
+      await run(
+        "INSERT INTO expense_items(category_id,category_name,expense_date,description,amount,position,id,expense_id) VALUES(?,?,?,?,?,?,?,?)",
+        [...values, i.id, eid],
+        db,
+      );
+  }
   await run("UPDATE expenses SET total=? WHERE id=?", [money(total), eid], db);
   return normalized;
 }
@@ -214,25 +230,26 @@ app.get(base + "/bootstrap", async (_req, res) => {
     user: identity(),
     users: directory(),
     categories: await rows("SELECT * FROM categories ORDER BY name"),
-    expenses: expenses.map((e) => ({
-      ...e,
-      needs_reassignment: needsReassignment(e),
-    })),
+    expenses,
   });
 });
 app.get(base + "/summary", async (_req, res) => {
   const expenses = await rows(
-    "SELECT applicant_id,reviewer_id,status,payment_date FROM expenses",
+    "SELECT applicant_id,status,payment_date FROM expenses",
   );
   const visible = expenses.filter((e) => canReadExpense(identity(), e));
   res.json({
     mine: visible.filter(
       (e) =>
+        canApply(identity()) &&
         e.applicant_id === identity().id &&
         ["draft", "supplement"].includes(e.status),
     ).length,
     confirmation: visible.filter(
-      (e) => e.applicant_id === identity().id && e.status === "posted",
+      (e) =>
+        canApply(identity()) &&
+        e.applicant_id === identity().id &&
+        e.status === "posted",
     ).length,
     review: visible.filter((e) => expenseActions(identity(), e).review).length,
     posting: visible.filter((e) => expenseActions(identity(), e).post).length,
@@ -263,8 +280,8 @@ app.patch(base + "/categories/:id", async (req, res) => {
   res.json({ ok: true });
 });
 app.post(base + "/expenses", async (req, res) => {
+  assert(canApply(identity()), "只有申请人账号可以新建报销单", 403);
   const data = expenseSchema.parse(req.body);
-  checkReviewer(data.reviewer_id, identity().id);
   const p = await projectReference(data.project_id, req.headers.cookie || ""),
     eid = id(),
     code =
@@ -272,26 +289,25 @@ app.post(base + "/expenses", async (req, res) => {
       localDay().replaceAll("-", "") +
       "-" +
       eid.slice(0, 8).toUpperCase();
-  const revision = await transaction(async (db) => {
+  const result = await transaction(async (db) => {
     await run(
-      "INSERT INTO expenses(id,code,title,description,applicant_id,reviewer_id,project_id,project_name,project_code,total) VALUES(?,?,?,?,?,?,?,?,?,0.01)",
+      "INSERT INTO expenses(id,code,title,description,applicant_id,project_id,project_name,project_code,total) VALUES(?,?,?,?,?,?,?,?,0.01)",
       [
         eid,
         code,
         data.title,
         data.description,
         identity().id,
-        data.reviewer_id,
         p.id,
         p.name,
         p.code,
       ],
       db,
     );
-    await saveItems(db, eid, data.items);
-    return (await history(db, eid, "创建报销单")).insertId;
+    const items = await saveItems(db, eid, data.items);
+    return { items, revision: (await history(db, eid, "创建报销单")).insertId };
   });
-  res.status(201).json({ id: eid, revision });
+  res.status(201).json({ id: eid, ...result });
 });
 app.get(base + "/expenses/:id", async (req, res) => {
   // Keep the fields, attachments, history and revision on the same committed version.
@@ -299,14 +315,13 @@ app.get(base + "/expenses/:id", async (req, res) => {
     const e = await access(req.params.id as string, db, "read");
     return {
       ...e,
-      needs_reassignment: needsReassignment(e),
       items: await rows(
         "SELECT * FROM expense_items WHERE expense_id=? ORDER BY position",
         [e.id],
         db,
       ),
       receipts: await rows(
-        "SELECT id,name,mime_type,size,kind,supplement_round,created_at FROM receipts WHERE expense_id=?",
+        "SELECT id,expense_item_id,name,mime_type,size,kind,supplement_round,created_at FROM receipts WHERE expense_id=?",
         [e.id],
         db,
       ),
@@ -328,7 +343,6 @@ app.patch(base + "/expenses/:id", async (req, res) => {
   const data = expenseSchema.parse(req.body),
     existing = await access(req.params.id as string);
   editable(existing);
-  checkReviewer(data.reviewer_id, existing.applicant_id);
   const p =
     data.project_id === existing.project_id
       ? {
@@ -337,7 +351,7 @@ app.patch(base + "/expenses/:id", async (req, res) => {
           code: existing.project_code,
         }
       : await projectReference(data.project_id, req.headers.cookie || "");
-  const revision = await transaction(async (db) => {
+  const result = await transaction(async (db) => {
     const e = await access(
       req.params.id as string,
       db,
@@ -346,22 +360,17 @@ app.patch(base + "/expenses/:id", async (req, res) => {
     );
     editable(e);
     await run(
-      "UPDATE expenses SET title=?,description=?,reviewer_id=?,project_id=?,project_name=?,project_code=? WHERE id=?",
-      [
-        data.title,
-        data.description,
-        data.reviewer_id,
-        p.id,
-        p.name,
-        p.code,
-        e.id,
-      ],
+      "UPDATE expenses SET title=?,description=?,project_id=?,project_name=?,project_code=? WHERE id=?",
+      [data.title, data.description, p.id, p.name, p.code, e.id],
       db,
     );
-    await saveItems(db, e.id, data.items);
-    return (await history(db, e.id, "修改报销单")).insertId;
+    const items = await saveItems(db, e.id, data.items);
+    return {
+      items,
+      revision: (await history(db, e.id, "修改报销单")).insertId,
+    };
   });
-  res.json({ ok: true, revision });
+  res.json({ ok: true, ...result });
 });
 app.post(base + "/expenses/:id/submit", async (req, res) => {
   const revision = await transaction(async (db) => {
@@ -372,21 +381,28 @@ app.post(base + "/expenses/:id/submit", async (req, res) => {
       req.get("If-Match"),
     );
     editable(e);
-    checkReviewer(e.reviewer_id, e.applicant_id);
     const receipts = await rows(
-      "SELECT id,name,object_key,mime_type,size FROM receipts WHERE expense_id=?",
+      "SELECT id,expense_item_id,name,object_key,mime_type,size FROM receipts WHERE expense_id=?",
       [e.id],
       db,
     );
-    assert(receipts.length, "请至少上传一份报销凭证");
+
     const items = await rows(
       "SELECT * FROM expense_items WHERE expense_id=? ORDER BY position",
       [e.id],
       db,
     );
     assert(items.length, "请添加费用明细");
+    assert(
+      receipts.every((r) => r.expense_item_id),
+      "请先将历史凭证关联到对应费用明细",
+    );
+    assert(
+      items.every((i) => receipts.some((r) => r.expense_item_id === i.id)),
+      "每项费用明细至少需要一份凭证",
+    );
     await run(
-      "UPDATE expenses SET status='submitted',submitted_at=NOW(),reviewed_at=NULL,return_reason='' WHERE id=?",
+      "UPDATE expenses SET status='submitted',submitted_at=NOW(),reviewed_at=NULL,reviewed_by=NULL,return_reason='' WHERE id=?",
       [e.id],
       db,
     );
@@ -412,18 +428,17 @@ app.post(base + "/expenses/:id/review", async (req, res) => {
       req.get("If-Match"),
     );
     assert(
-      reviewer() &&
-        e.reviewer_id === identity().id &&
-        e.applicant_id !== identity().id,
-      "仅指定审核人可以审核，且不能审核自己的报销",
+      reviewer() && e.applicant_id !== identity().id,
+      "只有审核人员可以审核，且不能审核自己的报销",
       403,
     );
     assert(e.status === "submitted", "报销状态已变化，请刷新", 409);
     await run(
-      "UPDATE expenses SET status=?,reviewed_at=IF(?,NOW(),NULL),return_reason=? WHERE id=?",
+      "UPDATE expenses SET status=?,reviewed_at=IF(?,NOW(),NULL),reviewed_by=?,return_reason=? WHERE id=?",
       [
         data.approve ? "approved" : "draft",
         data.approve,
+        identity().id,
         data.approve ? "" : data.note,
         e.id,
       ],
@@ -530,7 +545,11 @@ app.post(base + "/expenses/:id/supplement", async (req, res) => {
       "write",
       req.get("If-Match"),
     );
-    assert(e.applicant_id === identity().id, "只有申请人可以补充材料", 403);
+    assert(
+      canApply(identity()) && e.applicant_id === identity().id,
+      "只有申请人可以补充材料",
+      403,
+    );
     assert(e.status === "supplement", "当前单据不在补充材料阶段", 409);
     const added = await rows(
       "SELECT id,name,object_key FROM receipts WHERE expense_id=? AND kind='supplement' AND supplement_round=?",
@@ -561,7 +580,11 @@ app.post(base + "/expenses/:id/confirm", async (req, res) => {
       "write",
       req.get("If-Match"),
     );
-    assert(e.applicant_id === identity().id, "只有申请人本人可以确认到账", 403);
+    assert(
+      canApply(identity()) && e.applicant_id === identity().id,
+      "只有申请人本人可以确认到账",
+      403,
+    );
     assert(
       e.status === "posted" && e.payment_date,
       "只有已完成报销的待确认单据可以确认",
@@ -624,50 +647,8 @@ app.post(base + "/expenses/:id/verify-payment", async (req, res) => {
   });
   res.json({ ok: true, revision });
 });
-app.post(base + "/expenses/:id/reassign", async (req, res) => {
-  assert(reviewer(), "仅审核与管理人员可移交审核", 403);
-  const data = z
-    .object({ reviewer_id: z.uuid(), reason: textField(1000) })
-    .strict()
-    .parse(req.body);
-  const revision = await transaction(async (db) => {
-    const e = await access(
-      req.params.id as string,
-      db,
-      "write",
-      req.get("If-Match"),
-    );
-    assert(
-      expenseActions(identity(), e).reassign,
-      "仅可移交他人待审核的报销单",
-      409,
-    );
-    checkReviewer(data.reviewer_id, e.applicant_id);
-    assert(data.reviewer_id !== e.reviewer_id, "请选择另一位审核人");
-    await run(
-      "UPDATE expenses SET reviewer_id=? WHERE id=?",
-      [data.reviewer_id, e.id],
-      db,
-    );
-    const before =
-      directory().find((u) => u.id === e.reviewer_id)?.name || e.reviewer_id;
-    const after =
-      directory().find((u) => u.id === data.reviewer_id)?.name ||
-      data.reviewer_id;
-    return (
-      await history(
-        db,
-        e.id,
-        "移交审核",
-        before + " → " + after + "；" + data.reason,
-        { from: e.reviewer_id, to: data.reviewer_id },
-      )
-    ).insertId;
-  });
-  res.json({ ok: true, revision });
-});
 app.post(
-  base + "/expenses/:id/receipts",
+  base + "/expenses/:id/items/:itemId/receipts",
   upload.single("file"),
   async (req, res) => {
     assert(req.file, "请选择凭证文件");
@@ -684,25 +665,36 @@ app.post(
           "write",
           req.get("If-Match"),
         );
-        assert(e.applicant_id === identity().id, "只有申请人可以上传材料", 403);
+        assert(
+          canApply(identity()) && e.applicant_id === identity().id,
+          "只有申请人可以上传材料",
+          403,
+        );
+        const item = await one(
+          "SELECT id,description FROM expense_items WHERE id=? AND expense_id=?",
+          [req.params.itemId, e.id],
+          db,
+        );
+        assert(item, "费用明细不存在或不属于此报销单", 404);
         assert(
           ["draft", "supplement"].includes(e.status),
           "当前状态不能上传材料",
           409,
         );
         const count = await one(
-          "SELECT COUNT(*) AS n FROM receipts WHERE expense_id=?",
-          [e.id],
+          "SELECT COUNT(*) AS n FROM receipts WHERE expense_item_id=?",
+          [item.id],
           db,
         );
-        assert(count.n < 30, "每笔报销最多 30 份凭证");
+        assert(count.n < 30, "每项费用最多 30 份凭证");
         await putObject(key, req.file!.buffer, contentType(name));
         stored = true;
         await run(
-          "INSERT INTO receipts(id,expense_id,name,object_key,mime_type,size,uploaded_by,kind,supplement_round) VALUES(?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO receipts(id,expense_id,expense_item_id,name,object_key,mime_type,size,uploaded_by,kind,supplement_round) VALUES(?,?,?,?,?,?,?,?,?,?)",
           [
             rid,
             e.id,
+            item.id,
             name,
             key,
             contentType(name),
@@ -719,6 +711,7 @@ app.post(
             e.id,
             e.status === "supplement" ? "上传补充材料" : "上传凭证",
             name,
+            { expense_item_id: item.id, description: item.description },
           )
         ).insertId;
       });
@@ -729,6 +722,38 @@ app.post(
     res.status(201).json({ id: rid, revision });
   },
 );
+app.post(base + "/receipts/:id/assign", async (req, res) => {
+  const data = z.object({ expense_item_id: z.uuid() }).strict().parse(req.body);
+  const revision = await transaction(async (db) => {
+    const r = await one(
+      "SELECT * FROM receipts WHERE id=?",
+      [req.params.id],
+      db,
+    );
+    assert(r, "凭证不存在", 404);
+    const e = await access(r.expense_id, db, "write", req.get("If-Match"));
+    editable(e);
+    assert(!r.expense_item_id, "此凭证已有对应费用明细", 409);
+    const item = await one(
+      "SELECT id,description FROM expense_items WHERE id=? AND expense_id=?",
+      [data.expense_item_id, e.id],
+      db,
+    );
+    assert(item, "费用明细不存在或不属于此报销单", 404);
+    await run(
+      "UPDATE receipts SET expense_item_id=? WHERE id=?",
+      [item.id, r.id],
+      db,
+    );
+    return (
+      await history(db, e.id, "关联费用凭证", r.name, {
+        expense_item_id: item.id,
+        description: item.description,
+      })
+    ).insertId;
+  });
+  res.json({ ok: true, revision });
+});
 app.delete(base + "/receipts/:id", async (req, res) => {
   const revision = await transaction(async (db) => {
     const r = await one(
