@@ -17,7 +17,8 @@
     "verify:artifacts": "tsx scripts/oa-verify-artifacts.ts",
     "start:module": "tsx scripts/oa-start.ts",
     "db:seed": "tsx scripts/oa-seed.ts",
-    "db:reset-finance": "tsx scripts/oa-reset-finance.ts",
+    "db:reset-finance": "tsx scripts/oa-reset-demo.ts finance",
+    "db:reset-demo": "tsx scripts/oa-reset-demo.ts",
     "db:bootstrap": "tsx apps/platform/server/bootstrap.ts",
     "web:publish": "tsx scripts/oa-publish-web.ts",
     "deploy:env": "tsx scripts/oa-deploy-env.ts"

@@ -2,10 +2,6 @@ import { Router } from "express";
 import multer from "multer";
 import { z } from "zod";
 import path from "node:path";
-import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { promisify } from "node:util";
-import { execFile } from "node:child_process";
 import archiver from "archiver";
 import { rows, one, run, transaction } from "./db.ts";
 import {
@@ -18,7 +14,6 @@ import {
   related,
   activity,
   checkMember,
-  privileged,
 } from "./core.ts";
 import {
   putObject,
@@ -74,29 +69,27 @@ fileRouter.post("/projects/:id/folders", async (req, res) => {
   });
   res.json({ id: fid });
 });
-const folderPlan = z.object({
-  name: textField(120),
-  restricted: z.boolean().default(false),
-  user_ids: z.array(z.uuid()).max(200).default([]),
-  write_ids: z.array(z.uuid()).max(200).default([]),
-});
+const folderPlan = z
+  .object({
+    name: textField(120),
+    restricted: z.boolean().default(false),
+    user_ids: z.array(z.uuid()).max(200).default([]),
+  })
+  .strict();
 fileRouter.patch("/folders/:id", async (req, res) => {
   const data = folderPlan.parse(req.body);
   await transaction(async (db) => {
     let f = await one("SELECT * FROM folders WHERE id=?", [req.params.id], db);
     assert(f, "目录不存在", 404);
     f = await folderAccess(f.id, f.project_id, res.locals.user, db, true, true);
-    {
-      assert(!data.write_ids.length, "项目资料目录不使用公共资料维护权限");
-      for (const uid of data.user_ids) await checkMember(f.project_id, uid, db);
-      await run("DELETE FROM folder_members WHERE folder_id=?", [f.id], db);
-      for (const uid of new Set(data.user_ids))
-        await run(
-          "INSERT INTO folder_members(folder_id,user_id) VALUES(?,?)",
-          [f.id, uid],
-          db,
-        );
-    }
+    for (const uid of data.user_ids) await checkMember(f.project_id, uid, db);
+    await run("DELETE FROM folder_members WHERE folder_id=?", [f.id], db);
+    for (const uid of new Set(data.user_ids))
+      await run(
+        "INSERT INTO folder_members(folder_id,user_id) VALUES(?,?)",
+        [f.id, uid],
+        db,
+      );
     await run(
       "UPDATE folders SET name=?,restricted=? WHERE id=?",
       [data.name, data.restricted, f.id],
@@ -117,8 +110,7 @@ fileRouter.patch("/folders/:id", async (req, res) => {
 fileRouter.post(
   "/projects/:id/files",
   async (req, res, next) => {
-    if (req.params.id)
-      await projectAccess(req.params.id as string, res.locals.user);
+    await projectAccess(req.params.id as string, res.locals.user);
     next();
   },
   upload.single("file"),
@@ -146,8 +138,7 @@ fileRouter.post(
       previewKey: string | null = null;
     try {
       await transaction(async (db) => {
-        if (projectId)
-          await projectAccess(projectId, res.locals.user, db, true);
+        await projectAccess(projectId, res.locals.user, db, true);
         await folderAccess(
           data.folder_id,
           projectId,
@@ -155,7 +146,7 @@ fileRouter.post(
           db,
           true,
         );
-        if (projectId) await related("tasks", data.task_id, projectId, db);
+        await related("tasks", data.task_id, projectId, db);
         if (data.file_id) {
           const f = await fileAccess(
             data.file_id,
@@ -176,7 +167,7 @@ fileRouter.post(
         } else
           assert(
             !(await one(
-              "SELECT id FROM files WHERE project_id <=> ? AND folder_id=? AND name=? AND deleted_at IS NULL",
+              "SELECT id FROM files WHERE project_id=? AND folder_id=? AND name=? AND deleted_at IS NULL",
               [projectId, data.folder_id, name],
               db,
             )),
@@ -225,11 +216,7 @@ fileRouter.post(
           db,
           projectId,
           res.locals.user.id,
-          data.file_id
-            ? "上传了文件新版本"
-            : projectId
-              ? "上传了项目资料"
-              : "上传了公共资料",
+          data.file_id ? "上传了文件新版本" : "上传了项目资料",
           `${name} · V${latest.next_version}`,
           "file",
           fileId,
@@ -260,10 +247,9 @@ fileRouter.patch("/files/:id", async (req, res) => {
       db,
       false,
       true,
-      data.folder_id,
     );
     await folderAccess(data.folder_id, f.project_id, res.locals.user, db, true);
-    if (f.project_id) await related("tasks", data.task_id, f.project_id, db);
+    await related("tasks", data.task_id, f.project_id, db);
     assert(safeName(data.name) === data.name, "文件名不能包含路径或控制字符");
     assert(
       path.extname(f.name).toLowerCase() ===

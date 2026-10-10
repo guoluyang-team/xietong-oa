@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { Workspace } from "./types";
 import { api } from "./api";
-import { onSessionChange } from "../../../packages/web/api";
+import { api as platformApi, onSessionChange } from "../../../packages/web/api";
 import { updateModalStack, type ModalSpec } from "../../../shared/workflow";
 interface Context {
   data: Workspace;
@@ -113,7 +113,7 @@ export function WorkspaceProvider({
     return value;
   };
   const logout = async () => {
-    await api("/auth/logout", { method: "POST" });
+    await platformApi("platform", "/auth/logout", { method: "POST" });
     onLogout();
   };
   return (

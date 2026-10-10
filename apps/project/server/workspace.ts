@@ -3,7 +3,6 @@ import { Router } from "express";
 import { rows } from "./db.ts";
 import { privileged, projectQuery } from "./core.ts";
 import { listTemplates } from "./templates.ts";
-import { storageDriver } from "../../../packages/server/storage.ts";
 export const workspaceRouter = Router();
 workspaceRouter.get("/workspace", async (req, res) => {
   const user = res.locals.user;
@@ -94,16 +93,11 @@ workspaceRouter.get("/workspace", async (req, res) => {
       can_manage:
         privileged(user) ||
         projects.some((p) => p.id === f.project_id && p.owner_id === user.id),
-      can_write: f.project_id
-        ? !projects.some(
-            (p) =>
-              p.id === f.project_id &&
-              ["completed", "archived", "cancelled"].includes(p.status),
-          )
-        : privileged(user) ||
-          allFolderMembers.some(
-            (m) => m.folder_id === f.id && m.user_id === user.id && m.can_write,
-          ),
+      can_write: !projects.some(
+        (p) =>
+          p.id === f.project_id &&
+          ["completed", "archived", "cancelled"].includes(p.status),
+      ),
     })),
     folderMembers: allFolderMembers.filter((f) => folderIds.has(f.folder_id)),
     files,
@@ -117,10 +111,5 @@ workspaceRouter.get("/workspace", async (req, res) => {
     checklist,
     collaborators,
     templates,
-    config: {
-      storage: storageDriver,
-      officePreview: !!process.env.LIBREOFFICE_BIN,
-      demo: process.env.SEED_DEMO === "true",
-    },
   });
 });

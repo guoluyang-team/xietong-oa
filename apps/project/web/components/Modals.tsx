@@ -391,20 +391,18 @@ function EditFile({ id }: { id: string }) {
             ))}
         </select>
       </Field>
-      {f.project_id && (
-        <Field label="关联任务">
-          <select name="task_id" defaultValue={f.task_id || ""}>
-            <option value="">不关联任务</option>
-            {data.tasks
-              .filter((t) => t.project_id === f.project_id)
-              .map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
-                </option>
-              ))}
-          </select>
-        </Field>
-      )}
+      <Field label="关联任务">
+        <select name="task_id" defaultValue={f.task_id || ""}>
+          <option value="">不关联任务</option>
+          {data.tasks
+            .filter((t) => t.project_id === f.project_id)
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.title}
+              </option>
+            ))}
+        </select>
+      </Field>
       <Field label="标签" hint="多个标签用逗号分隔。">
         <input name="tags" defaultValue={f.tags} />
       </Field>

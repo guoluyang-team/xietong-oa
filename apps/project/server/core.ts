@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import { rows, one, run, type DB } from "./db.ts";
 import {
   id,
@@ -10,7 +9,6 @@ import {
 } from "../../../packages/server/core.ts";
 export { id, assert, HttpError, date, textField };
 import { checkPeople } from "../../../packages/server/identity.ts";
-export const nullableId = z.uuid().nullable().optional();
 export type User = {
   id: string;
   name: string;
@@ -71,17 +69,15 @@ export async function checkMember(
 }
 export async function folderAccess(
   folderId: string,
-  projectId: string | null,
+  projectId: string,
   user: User,
   db?: DB,
   write = false,
   manage = false,
 ) {
-  assert(projectId, "项目资料必须属于项目");
   await projectAccess(projectId, user, db, write, manage);
   const f = await one(
-    "SELECT * FROM folders WHERE id=? AND project_id <=> ?" +
-      (!projectId && (write || manage) ? " FOR UPDATE" : ""),
+    "SELECT * FROM folders WHERE id=? AND project_id=?",
     [folderId, projectId],
     db,
   );
@@ -107,7 +103,6 @@ export async function fileAccess(
   db?: DB,
   includeDeleted = false,
   write = false,
-  destinationFolderId?: string,
 ) {
   let f = await one("SELECT * FROM files WHERE id=?", [fileId], db);
   assert(f, "文件不存在", 404);
@@ -146,7 +141,7 @@ export async function related(
 }
 export async function activity(
   db: DB,
-  projectId: string | null,
+  projectId: string,
   actor: string,
   action: string,
   detail: string,

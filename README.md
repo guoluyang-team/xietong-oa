@@ -35,7 +35,7 @@ npm run dev
 | member4@projectflow.local | 陆可欣 | 公告发布人                       |
 | member5@projectflow.local | 沈亦舟 | 普通成员                         |
 
-密码使用 `.env` 的 `DEMO_PASSWORD`，默认示例值为 `ProjectFlow2026!`。页面没有固定演示提示。示例初始化可重复执行：`npm run db:seed`，仅在非生产环境运行，已有记录不重复创建。
+密码使用 `.env` 的 `DEMO_PASSWORD`，默认示例值为 `ProjectFlow2026!`。示例初始化可重复执行：`npm run db:seed`，仅在非生产环境运行，已有记录不重复创建。
 
 ## 业务范围
 
@@ -59,6 +59,7 @@ npm run build                  # 类型检查、六个独立电脑端前端构�
 npm run build:module -- finance # 仅构建财务前端
 npm run db:migrate -- finance   # 初始化财务数据库结构
 npm run db:reset-finance        # 重建本地财务库与六状态示例，清理财务附件
+npm run db:reset-demo           # 重建项目、资料、公告、任务中心的本地示例及附件
 npm run start:module -- finance # 仅启动财务后端
 # 任务中心使用同样的命令，将 finance 替换为 task-center
 npm test                       # 独立数据库和 Bucket 的集成测试
@@ -67,7 +68,7 @@ npm run verify:artifacts        # 全量 build 后执行：独立构建隔离与
 
 网页应用使用同域不同路径和完整页面跳转，各自打包，不依赖浏览器运行时拼装远程组件。后端 API 命名空间为 `/api/<模块>/v1`。一个业务模块不可用时，其他模块继续可用；平台认证服务是共同依赖，故障时拒绝业务访问并明确提示。
 
-当前项目处于开发阶段。新业务规则与旧示例或旧结构冲突时，清理受影响的数据和废弃实现，按当前规则重新生成示例，不增加旧流程兼容入口。财务示例覆盖六种状态，每单两项费用、每项支持多份凭证。`db:reset-finance` 仅可用于本机开发数据库与本地 S3 模拟器。
+当前项目处于开发阶段。新业务规则与旧示例或旧结构冲突时，清理受影响的数据和废弃实现，按当前规则重新生成示例，不增加旧流程兼容入口。财务示例覆盖六种状态，每单两项费用、每项支持多份凭证。`db:reset-demo` 默认重建项目、资料、公告、任务中心，也可传入模块名仅重建指定模块；`db:reset-finance` 只处理财务。两者仅可用于本机开发数据库与本地 S3 模拟器，不修改平台账号、授权和会话。
 
 具体边界、角色与接口见 [架构说明](docs/architecture.md)，部署命令见 [部署说明](docs/deployment.md)，当前测试及页面验收见 [验收记录](docs/current-verification.md)。
 

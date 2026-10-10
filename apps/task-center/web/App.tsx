@@ -55,19 +55,14 @@ const priorities: Record<string, string> = {
   urgent: "紧急",
 };
 const openStates = ["todo", "doing", "review"];
-const query = () =>
-  new URLSearchParams(
-    location.hash.includes("?") ? location.hash.split("?")[1] : location.search,
-  );
+const query = () => new URLSearchParams(location.search);
 function replaceQuery(changes: Record<string, string | undefined>) {
   const params = query(),
     url = new URL(location.href);
   for (const [key, value] of Object.entries(changes))
     if (value) params.set(key, value);
     else params.delete(key);
-  if (url.hash.startsWith("#"))
-    url.hash = "/" + (params.size ? "?" + params : "");
-  else url.search = params.toString();
+  url.search = params.toString();
   history.replaceState(null, "", url);
 }
 const overdue = (t: any) =>
@@ -396,15 +391,6 @@ export default function App() {
       </div>
       <div className="tc-result-heading">
         <strong>{tasks.length} 项任务</strong>
-        <span className="oa-muted">
-          {scope === "execution"
-            ? "未开始与进行中"
-            : scope === "history"
-              ? "已完成与已取消"
-              : scope === "active"
-                ? "未开始、进行中与待验收"
-                : "当前筛选结果"}
-        </span>
       </div>
       {mode === "list" ? (
         <div className="oa-panel oa-table-wrap tc-list-panel">

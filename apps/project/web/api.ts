@@ -1,11 +1,7 @@
 import { api as moduleApi, API_BASE } from "../../../packages/web/api";
 export { API_BASE } from "../../../packages/web/api";
 export const api = <T = any>(path: string, options: RequestInit = {}) =>
-  moduleApi<T>(
-    path.startsWith("/auth/") ? "platform" : "project",
-    path,
-    options,
-  );
+  moduleApi<T>("project", path, options);
 export const post = (path: string, data: any = {}) =>
   api(path, { method: "POST", body: JSON.stringify(data) });
 export const fileURL = (

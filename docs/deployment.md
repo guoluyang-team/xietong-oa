@@ -60,20 +60,17 @@ docker compose up -d --no-deps finance
 
 网关镜像中的前端可作为构建制品备份；compose 默认采用上述独立前端挂载目录。共用依赖由每个镜像固定，构建新模块不会更改已经运行的其他镜像。
 
-## 任务中心的首次接入与独立升级
+任务中心及其他应用按同样方式独立发布，替换命令中的模块名及对应版本变量即可。任务中心变量前缀为 `TASK_CENTER`，模块名、路径及容器名为 `task-center`。角色统一在平台“成员与权限”中分配。
 
-现有 OA 接入任务中心时，新增 `OA_TASK_CENTER_DB_NAME/USER/PASSWORD` 和 `OA_TASK_CENTER_SERVICE_KEY`，配置 `OA_TASK_CENTER_OSS_*` 对应的私有 `task-center/` 前缀权限。初始化独立任务库，发布平台与网关的新模块注册，再启动任务中心；既有业务数据库无需迁移。现有平台管理员通过“成员与权限”授予任务中心管理员和成员角色，生产环境不会自动为已有账号授予新模块权限。
+## 本地开发数据重建
 
 ```sh
-npm run build:module -- task-center
-npm run web:publish -- task-center 1.1.0
-# 设置 TASK_CENTER_VERSION=1.1.0
-docker compose build task-center
-docker compose run --rm task-center node --import tsx scripts/oa-database.ts task-center
-docker compose up -d --no-deps task-center
+npm run db:reset-demo          # 项目、资料、公告、任务中心
+npm run db:reset-demo -- library notices  # 只重建指定模块
+npm run db:reset-finance       # 只重建财务
 ```
 
-任务中心 API 端口 3007，开发前端 5178；网页从 `/task-center/` 进入，接口为 `/api/task-center/v1`。凭据变量使用下划线 `TASK_CENTER`，目录、模块标识及容器名使用连字符 `task-center`。
+重建命令仅连接本机开发数据库和本地 S3 模拟器，删除目标模块的库及附件后按当前结构生成新示例，不改动平台账号、授权、会话或其他模块的数据。
 
 ## 运维
 
@@ -83,4 +80,4 @@ docker compose up -d --no-deps task-center
 - 账号停用不删除业务记录。未完成项目工作由项目管理员移交；日常任务负责人或验收人失效时，在任务中心“需要移交”办理，待验收任务会回到进行中；报销待审核单由任一有效审核人接续处理，无须移交。
 - 本地 S3 模拟器只用于开发与测试，生产入口启动会拒绝使用它。
 
-本机目前未安装 Docker，容器镜像构建和真实 OSS 联通需在部署环境验证；本轮已验证独立进程、独立数据库账号、API 网关与各前端构建产物。
+容器镜像构建和真实 OSS 联通在部署环境验收，本地测试覆盖独立服务、独立数据库账号、API 网关及前端构建产物。

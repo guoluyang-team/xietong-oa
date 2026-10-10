@@ -915,6 +915,32 @@ test("项目模块回归：模板、任务、资料与聊天", async (t) => {
       (
         await request(
           "project",
+          "/folders/" + f.id,
+          {
+            name: "公开项目资料",
+            write_ids: [uid.alice],
+          },
+          "admin",
+          "PATCH",
+        )
+      ).status,
+      400,
+    );
+    await ok(
+      "project",
+      "/folders/" + f.id,
+      {
+        name: "项目资料",
+        restricted: false,
+        user_ids: [],
+      },
+      "admin",
+      "PATCH",
+    );
+    assert.equal(
+      (
+        await request(
+          "project",
           "/projects/" + projectId + "/files",
           fileForm("错关联.txt", "text", {
             folder_id: f.id,
