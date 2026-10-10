@@ -1415,6 +1415,110 @@ const editExpenseData = async (id: string, extra: any = {}) => {
   return result;
 };
 test("智慧财务六状态：可见范围、职责分离与完整流程", async (t) => {
+  await t.test(
+    "处理记录只展示状态变化，日常操作仍更新版本并保护并发",
+    async () => {
+      const eid = await expense();
+      const expected: string[] = [];
+      const checkHistory = async () => {
+        const detail = await financeDetail(eid);
+        assert.deepEqual(
+          detail.history.map((entry: any) => entry.action),
+          expected,
+        );
+        return detail;
+      };
+      const transition = async (
+        action: string,
+        body: any,
+        label: string,
+        as = "alice",
+      ) => {
+        await financeAct(eid, action, body, as);
+        expected.push(label);
+        return checkHistory();
+      };
+      const created = await checkHistory();
+      await ok(
+        "finance",
+        `/expenses/${eid}`,
+        await editExpenseData(eid, { title: "仅记录状态流转" }),
+        "alice",
+        "PATCH",
+      );
+      assert.ok((await checkHistory()).revision > created.revision);
+      await financeAct(eid, "receipts", fileForm());
+      const beforeUpload = await checkHistory();
+      const extra = await ok(
+        "finance",
+        await receiptPath(eid),
+        fileForm("附加凭证.txt"),
+        "alice",
+      );
+      assert.ok((await checkHistory()).revision > beforeUpload.revision);
+      assert.equal(
+        (
+          await financeRequest(`/expenses/${eid}/submit`, {}, "alice", "POST", {
+            "If-Match": String(beforeUpload.revision),
+          })
+        ).status,
+        409,
+      );
+      await ok("finance", `/receipts/${extra.id}`, {}, "alice", "DELETE");
+      await checkHistory();
+      await transition("submit", {}, "提交审核");
+      let detail = await transition(
+        "review",
+        { approve: false, note: "请调整申请" },
+        "退回修改",
+        "carol",
+      );
+      assert.equal(detail.history.at(-1).note, "请调整申请");
+      assert.equal(detail.history.at(-1).actor_id, uid.carol);
+      assert.ok(detail.history.at(-1).created_at);
+      await transition("submit", {}, "提交审核");
+      await transition("review", { approve: true }, "审核通过", "admin");
+      await transition(
+        "return",
+        { mode: "draft", reason: "重新核对金额" },
+        "财务退回草稿（需重新审核）",
+        "bob",
+      );
+      await transition("submit", {}, "提交审核");
+      await transition("review", { approve: true }, "审核通过", "carol");
+      await transition(
+        "return",
+        { mode: "supplement", reason: "补充行程" },
+        "财务退回补充材料（无需重审）",
+        "bob",
+      );
+      await financeAct(eid, "receipts", fileForm("补充行程.txt"));
+      await checkHistory();
+      await transition(
+        "supplement",
+        { note: "行程已补充" },
+        "提交补充材料，交财务办理",
+      );
+      await transition("post", payment, "完成报销并记账", "bob");
+      await financeAct(eid, "report-payment", { note: "请核对到账时间" });
+      await checkHistory();
+      detail = await transition("confirm", {}, "申请人确认到账，单据归档");
+      assert.equal(detail.status, "archived");
+      const audit = await dbs.finance.rows(
+        "SELECT action FROM expense_history WHERE expense_id=? ORDER BY sequence",
+        [eid],
+      );
+      for (const action of [
+        "创建报销单",
+        "修改报销单",
+        "上传凭证",
+        "移除凭证",
+        "上传补充材料",
+        "申请人反馈到账问题",
+      ])
+        assert.ok(audit.some((entry: any) => entry.action === action));
+    },
+  );
   await t.test("金额按分计算，拒绝指定审核人、非法日期与负数", async () => {
     const eid = await expense();
     assert.equal((await financeDetail(eid)).total, "0.30");

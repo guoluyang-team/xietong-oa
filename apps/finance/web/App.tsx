@@ -701,20 +701,24 @@ export default function App() {
               </div>
             </div>
           )}
-          <h3 className="oa-section-title">处理记录</h3>
-          <ul className="oa-history">
-            {detail.history.map((h: any) => (
-              <li key={h.id}>
-                <p>
-                  {h.action}
-                  {h.note ? " · " + h.note : ""}
-                </p>
-                <small>
-                  {person(h.actor_id)} · {dateLabel(h.created_at)}
-                </small>
-              </li>
-            ))}
-          </ul>
+          {detail.history.length > 0 && (
+            <>
+              <h3 className="oa-section-title">处理记录</h3>
+              <ul className="oa-history">
+                {detail.history.map((h: any) => (
+                  <li key={h.id}>
+                    <p>
+                      {h.action}
+                      {h.note ? " · " + h.note : ""}
+                    </p>
+                    <small>
+                      {person(h.actor_id)} · {dateLabel(h.created_at)}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <footer className="oa-form-actions finance-actions">
             {allowed?.edit && (
               <>

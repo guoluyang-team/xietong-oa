@@ -102,6 +102,23 @@ async function history(
     db,
   );
 }
+// Keep technical audit entries for revision checks, but expose only workflow transitions.
+const statusChangeActions = new Set([
+  "提交审核",
+  "审核通过",
+  "退回修改",
+  "财务退回草稿（需重新审核）",
+  "财务退回补充材料（无需重审）",
+  "提交补充材料，交财务办理",
+  "完成报销并记账",
+  "申请人确认到账，单据归档",
+  // State changes recorded before the six-state workflow was introduced.
+  "撤回申请",
+  "作废草稿",
+  "财务记账",
+  "冲销记账",
+  "财务退回修改",
+]);
 const itemSchema = z
   .object({
     id: z.uuid().optional(),
@@ -325,11 +342,13 @@ app.get(base + "/expenses/:id", async (req, res) => {
         [e.id],
         db,
       ),
-      history: await rows(
-        "SELECT id,actor_id,action,note,created_at FROM expense_history WHERE expense_id=? ORDER BY sequence",
-        [e.id],
-        db,
-      ),
+      history: (
+        await rows(
+          "SELECT id,actor_id,action,note,created_at FROM expense_history WHERE expense_id=? ORDER BY sequence",
+          [e.id],
+          db,
+        )
+      ).filter((entry) => statusChangeActions.has(entry.action)),
       ledger: await rows(
         "SELECT * FROM ledger WHERE expense_id=? ORDER BY created_at",
         [e.id],
