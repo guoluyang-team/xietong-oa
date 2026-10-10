@@ -14,7 +14,7 @@ import { one, rows, run, transaction } from "./db.ts";
 import { authRouter, authenticate } from "./auth.ts";
 export const app = createHttpApp();
 const prefix = "/api/platform/v1";
-const safeFields = "id,name,email,role,title,color,active,notify_enabled";
+const safeFields = "id,name,email,role,title,color,active";
 app.get("/health", async (_req, res) => {
   await one("SELECT 1");
   res.json({ ok: true, module: "platform", api_version: 1 });
@@ -50,7 +50,7 @@ app.post("/internal/identity", async (req, res) => {
   );
   assert(grant, "你没有此模块的访问权限", 403);
   const people = await rows(
-    `SELECT u.id,u.name,u.email,u.title,u.color,u.notify_enabled,(u.active AND g.user_id IS NOT NULL) AS active,COALESCE(g.role,'member') AS role FROM users u LEFT JOIN module_grants g ON g.user_id=u.id AND g.module_id=? ORDER BY u.name`,
+    `SELECT u.id,u.name,u.email,u.title,u.color,(u.active AND g.user_id IS NOT NULL) AS active,COALESCE(g.role,'member') AS role FROM users u LEFT JOIN module_grants g ON g.user_id=u.id AND g.module_id=? ORDER BY u.name`,
     [module],
   );
   res.setHeader("Cache-Control", "no-store");

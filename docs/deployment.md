@@ -38,7 +38,7 @@ docker compose run --rm platform node --import tsx apps/platform/server/bootstra
 docker compose up -d gateway platform project library notices finance task-center
 ```
 
-初始化只允许空账号库，不会重置已有账号。通过 Nginx HTTPS 入口访问平台后添加成员并分配应用角色。生产 App 通过 HTTPS 共用会话，跨原生 WebView 源的 Cookie 使用 Secure + SameSite=None。
+初始化只允许空账号库，不会重置已有账号。通过 Nginx HTTPS 入口访问平台后添加成员并分配应用角色。电脑浏览器通过同域 HTTPS 共用会话，Cookie 使用 HttpOnly、Secure 和 SameSite=Lax；写入接口只允许 `APP_ORIGIN` 来源。
 
 ## 只升级财务
 

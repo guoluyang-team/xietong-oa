@@ -48,7 +48,6 @@ export type Person = {
   title: string;
   color: string;
   active: number;
-  notify_enabled: number;
   role: string;
   platform_role?: string;
 };

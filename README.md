@@ -1,6 +1,6 @@
 # 协同办公系统
 
-面向中小型科技公司的 OA 平台。统一账号和人员管理，当前包含五个独立应用：项目管理、资料中心、通知公告、智慧财务、任务中心。支持网页端及 Capacitor Android / iOS 工程，所有文件通过对象存储服务保存，关系数据使用 MySQL。
+面向中小型科技公司的 OA 平台。统一账号和人员管理，当前包含五个独立应用：项目管理、资料中心、通知公告、智慧财务、任务中心。目前仅开发和维护电脑浏览器端，设计和验收统一采用 **1920 × 1080**，不维护其他尺寸的布局分支。所有文件通过对象存储服务保存，关系数据使用 MySQL。
 
 ## 本地运行
 
@@ -13,27 +13,27 @@ npm run dev
 
 打开 http://localhost:5173 。开发入口会启动 MySQL 3307、本地对象存储 4569、API 网关 3001、六个独立后端及六个独立 Vite 前端。每个模块使用独立数据库和数据库账户，首次启动自动生成凭据到 `.env`，不得提交此文件。
 
-| 入口 | 后端端口 | 前端开发端口 | 数据库 |
-|---|---:|---:|---|
-| 办公首页、账号与授权 `/` | 3002 | 5173 | oa_platform |
-| 项目管理 `/project/` | 3003 | 5174 | oa_project |
-| 资料中心 `/library/` | 3004 | 5175 | oa_library |
-| 通知公告 `/notices/` | 3005 | 5176 | oa_notices |
-| 智慧财务 `/finance/` | 3006 | 5177 | oa_finance |
-| 任务中心 `/task-center/` | 3007 | 5178 | oa_task_center |
+| 入口                     | 后端端口 | 前端开发端口 | 数据库         |
+| ------------------------ | -------: | -----------: | -------------- |
+| 办公首页、账号与授权 `/` |     3002 |         5173 | oa_platform    |
+| 项目管理 `/project/`     |     3003 |         5174 | oa_project     |
+| 资料中心 `/library/`     |     3004 |         5175 | oa_library     |
+| 通知公告 `/notices/`     |     3005 |         5176 | oa_notices     |
+| 智慧财务 `/finance/`     |     3006 |         5177 | oa_finance     |
+| 任务中心 `/task-center/` |     3007 |         5178 | oa_task_center |
 
 浏览器统一通过 5173 进入，各应用登录状态互通。数据库名可通过 `OA_<MODULE>_DB_NAME` 配置，任务中心的变量前缀为 `OA_TASK_CENTER_`。外部开发 MySQL 需提供 `MYSQL_ROOT_PASSWORD`，初始化脚本为六个数据库建立相互隔离的账户。
 
 示例账号：
 
-| 账号 | 人员 | 主要角色 |
-|---|---|---|
-| admin@projectflow.local | 林予安 | 平台及五个应用管理员 |
-| member1@projectflow.local | 陈思远 | 项目管理者、报销审核人 |
+| 账号                      | 人员   | 主要角色                         |
+| ------------------------- | ------ | -------------------------------- |
+| admin@projectflow.local   | 林予安 | 平台及五个应用管理员             |
+| member1@projectflow.local | 陈思远 | 项目管理者、报销审核人           |
 | member2@projectflow.local | 许知夏 | 项目成员、资料维护者、报销申请人 |
-| member3@projectflow.local | 周启明 | 财务人员（报销与记账） |
-| member4@projectflow.local | 陆可欣 | 公告发布人 |
-| member5@projectflow.local | 沈亦舟 | 普通成员 |
+| member3@projectflow.local | 周启明 | 财务人员（报销与记账）           |
+| member4@projectflow.local | 陆可欣 | 公告发布人                       |
+| member5@projectflow.local | 沈亦舟 | 普通成员                         |
 
 密码使用 `.env` 的 `DEMO_PASSWORD`，默认示例值为 `ProjectFlow2026!`。页面没有固定演示提示。示例初始化可重复执行：`npm run db:seed`，仅在非生产环境运行，已有记录不重复创建。
 
@@ -55,7 +55,7 @@ npm run dev
 源码采用 `apps/<模块>/server`、`apps/<模块>/web` 分离，`packages` 仅含通用身份、数据库连接、文件存储和 UI。各后端通过平台内部身份 API 验证会话；业务数据库没有跨库外键或跨库查询。
 
 ```sh
-npm run build                  # 类型检查、六个独立前端构建、手机资源聚合
+npm run build                  # 类型检查、六个独立电脑端前端构建
 npm run build:module -- finance # 仅构建财务前端
 npm run db:migrate -- finance   # 初始化或升级财务数据库结构
 npm run start:module -- finance # 仅启动财务后端
@@ -66,18 +66,8 @@ npm run verify:artifacts        # 全量 build 后执行：独立构建隔离与
 
 网页应用使用同域不同路径和完整页面跳转，各自打包，不依赖浏览器运行时拼装远程组件。后端 API 命名空间为 `/api/<模块>/v1`。一个业务模块不可用时，其他模块继续可用；平台认证服务是共同依赖，故障时拒绝业务访问并明确提示。
 
-具体边界、角色与接口见 [架构说明](docs/architecture.md)，生产部署与独立升级见 [部署说明](docs/deployment.md)。最新结果见 [财务分项凭证与共享审核验收记录](docs/finance-item-receipts-verification.md)：100 项自动测试通过，覆盖申请角色限制、共享审核、凭证明细绑定、六状态流程、迁移兼容以及其他模块回归；六个应用完成构建、静态入口与桌面/手机检查。此前的全平台收尾记录保留在 [收尾与完整本地验收记录](docs/acceptance-20261010.md)，更早结果见 [架构验证记录](docs/verification.md) 和 [任务中心阶段验证记录](docs/task-center-verification.md)。测试数量变化源于旧财务流程用例被新的六状态场景替换。
+具体边界、角色与接口见 [架构说明](docs/architecture.md)，生产部署与独立升级见 [部署说明](docs/deployment.md)。当前电脑端范围及页面检查见 [电脑端清理与凭证布局验收](docs/desktop-only-verification.md)，财务规则见 [分项凭证与共享审核验收记录](docs/finance-item-receipts-verification.md)。此前的全平台收尾记录保留在 [收尾与完整本地验收记录](docs/acceptance-20261010.md)，更早结果见 [架构验证记录](docs/verification.md) 和 [任务中心阶段验证记录](docs/task-center-verification.md)。历史记录中的手机功能已退出当前开发范围。
 
-## 文件存储与手机 App
+## 文件存储
 
-本地使用 S3 兼容模拟器；生产强制使用私有阿里云 OSS。所有附件和预览文件均经所属模块鉴权，浏览器不持有 OSS 凭据。Office 预览需配置 LibreOffice，PDF 使用 PDF.js 支持网页和手机分页预览。单文件最大 50 MB。
-
-```sh
-npm run mobile:sync
-npm run mobile:android
-npm run mobile:ios
-```
-
-移动 App 的本地资源由六个独立前端聚合到 `dist/mobile`。登录页设置公司的 HTTPS 服务地址，App 内共用账号、模块入口、文件下载和系统分享。网页与 API 可独立升级；已安装 App 的界面资源更新需要重新构建发布。项目任务到期提醒是设备本地提醒，开启项目应用后同步计划；任务中心通过首页待办和逾期筛选查看，不包含远程推送或离线编辑。
-
-项目已有 Android / iOS 工程；当前环境没有完整 Xcode、Android SDK，未生成签名 APK/IPA、未进行真机验证。
+本地使用 S3 兼容模拟器；生产强制使用私有阿里云 OSS。所有附件和预览文件均经所属模块鉴权，浏览器不持有 OSS 凭据。Office 预览需配置 LibreOffice，PDF 使用 PDF.js 分页预览，文件通过浏览器直接下载。单文件最大 50 MB。

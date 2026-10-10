@@ -375,6 +375,60 @@ after(async () => {
 });
 
 test("统一入口、会话与模块隔离", async (t) => {
+  await t.test("电脑浏览器来源可以登录，旧手机来源不能创建会话", async () => {
+    const login = { email: "alice@test.local", password };
+    const web = await request(
+      "platform",
+      "/auth/login",
+      login,
+      "none",
+      "POST",
+      {
+        Origin: process.env.APP_ORIGIN || "http://localhost:5173",
+        "X-OA-Client": "native",
+      },
+    );
+    assert.equal(web.status, 200);
+    assert.match(web.headers.get("set-cookie") || "", /SameSite=Lax/i);
+    for (const origin of ["capacitor://localhost", "https://localhost"]) {
+      const denied = await request(
+        "platform",
+        "/auth/login",
+        login,
+        "none",
+        "POST",
+        {
+          Origin: origin,
+        },
+      );
+      assert.equal(denied.status, 403);
+      assert.equal(denied.headers.get("set-cookie"), null);
+    }
+  });
+  await t.test("个人资料仅更新姓名和岗位，不要求手机提醒设置", async () => {
+    const original = await ok("platform", "/auth/me", undefined, "alice");
+    try {
+      await ok(
+        "platform",
+        "/auth/profile",
+        { name: "电脑端资料验收", title: "测试岗位" },
+        "alice",
+        "PATCH",
+      );
+      const updated = await ok("platform", "/auth/me", undefined, "alice");
+      assert.equal(updated.name, "电脑端资料验收");
+      assert.equal(updated.title, "测试岗位");
+      assert.ok(!("notify_enabled" in updated));
+    } finally {
+      await ok(
+        "platform",
+        "/auth/profile",
+        { name: original.name, title: original.title },
+        "alice",
+        "PATCH",
+      );
+    }
+  });
   await t.test("一次登录可以进入全部已授权模块", async () => {
     for (const n of names)
       assert.equal(

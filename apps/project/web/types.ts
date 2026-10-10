@@ -6,7 +6,6 @@ export interface User extends Row {
   title: string;
   color: string;
   active: number;
-  notify_enabled: number;
 }
 export interface Project extends Row {
   name: string;

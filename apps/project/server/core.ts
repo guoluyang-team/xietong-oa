@@ -19,7 +19,6 @@ export type User = {
   title: string;
   color: string;
   active: number;
-  notify_enabled: number;
 };
 export const privileged = (u: User) =>
   u.role === "admin" || u.role === "manager";

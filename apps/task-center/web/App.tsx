@@ -92,7 +92,6 @@ export default function App() {
     [dueTo, setDueTo] = useState(""),
     [onlyLate, setOnlyLate] = useState(false),
     [onlyTransfer, setOnlyTransfer] = useState(false),
-    [filtersOpen, setFiltersOpen] = useState(false),
     [edit, setEdit] = useState<any>(undefined),
     [selected, setSelected] = useState(query().get("id") || "");
   const previousIdentity = useRef<string | null>(null);
@@ -305,27 +304,7 @@ export default function App() {
           <option value="history">历史任务</option>
           <option value="all">全部状态范围</option>
         </select>
-        <button
-          className="tc-filter-toggle"
-          aria-expanded={filtersOpen}
-          aria-controls="task-filter-fields"
-          onClick={() => setFiltersOpen(!filtersOpen)}
-        >
-          {filtersOpen ? "收起筛选" : "更多筛选"}
-          {[
-            status,
-            owner,
-            priority,
-            dueFrom,
-            dueTo,
-            onlyLate,
-            onlyTransfer,
-          ].filter(Boolean).length > 0 && " · 已筛选"}
-        </button>
-        <div
-          id="task-filter-fields"
-          className={"tc-filter-fields" + (filtersOpen ? " expanded" : "")}
-        >
+        <div id="task-filter-fields" className="tc-filter-fields">
           <select
             aria-label="任务状态"
             value={status}

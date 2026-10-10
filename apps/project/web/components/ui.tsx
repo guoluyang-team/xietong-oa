@@ -1,4 +1,10 @@
-import { Button as SharedButton, Badge as SharedBadge, Modal as SharedModal, Field as SharedField, Avatar as SharedAvatar } from "../../../../packages/web/ui";
+import {
+  Button as SharedButton,
+  Badge as SharedBadge,
+  Modal as SharedModal,
+  Field as SharedField,
+  Avatar as SharedAvatar,
+} from "../../../../packages/web/ui";
 import { PageHeading } from "../../../../packages/web/AppShell";
 import {
   useEffect,
@@ -41,13 +47,24 @@ export function Button({
   variant?: "primary" | "secondary" | "ghost" | "danger";
 }) {
   return (
-    <SharedButton secondary={variant === "secondary" || variant === "ghost"} danger={variant === "danger"} className={className} {...props}>
+    <SharedButton
+      secondary={variant === "secondary" || variant === "ghost"}
+      danger={variant === "danger"}
+      className={className}
+      {...props}
+    >
       {children}
     </SharedButton>
   );
 }
 export function Avatar({ user, size = 30 }: { user?: User; size?: number }) {
-  return <SharedAvatar name={user?.name || "—"} color={user?.color || "#778188"} size={size} />;
+  return (
+    <SharedAvatar
+      name={user?.name || "—"}
+      color={user?.color || "#778188"}
+      size={size}
+    />
+  );
 }
 
 export function AvatarGroup({ ids }: { ids: string[] }) {
@@ -70,7 +87,11 @@ export function Badge({
   children: ReactNode;
   tone?: string;
 }) {
-  return <SharedBadge tone={tone === "gray" ? "neutral" : tone}>{children}</SharedBadge>;
+  return (
+    <SharedBadge tone={tone === "gray" ? "neutral" : tone}>
+      {children}
+    </SharedBadge>
+  );
 }
 export const statusTone = (status: string) =>
   ({
@@ -131,7 +152,9 @@ export function PageHeader({
   description?: string;
   actions?: ReactNode;
 }) {
-  return <PageHeading title={title} description={description} actions={actions} />;
+  return (
+    <PageHeading title={title} description={description} actions={actions} />
+  );
 }
 
 export function PanelTitle({
@@ -190,9 +213,7 @@ export function ProjectCard({ project: p }: { project: Project }) {
         {p.code}
       </div>
       <h3>{p.name}</h3>
-      <p className="project-description">
-        {p.description}
-      </p>
+      <p className="project-description">{p.description}</p>
       <div className="progress-label">
         <span>任务完成情况</span>
         <strong>
@@ -277,7 +298,7 @@ export function TaskTable({
                     user={data.users.find((u) => u.id === t.owner_id)}
                     size={25}
                   />
-                  <span className="hide-mobile">
+                  <span>
                     {data.users.find((u) => u.id === t.owner_id)?.name}
                   </span>
                 </div>
@@ -369,7 +390,19 @@ export function Modal({
   closeOnBackdrop?: boolean;
 }) {
   const { modalDepth } = useApp();
-  return <SharedModal title={title} subtitle={subtitle} onClose={onClose} wide={wide} closeOnBackdrop={closeOnBackdrop} bodyClassName="project-dialog" closeLabel={modalDepth > 1 ? "返回上一层" : "关闭弹窗"}>{children}</SharedModal>;
+  return (
+    <SharedModal
+      title={title}
+      subtitle={subtitle}
+      onClose={onClose}
+      wide={wide}
+      closeOnBackdrop={closeOnBackdrop}
+      bodyClassName="project-dialog"
+      closeLabel={modalDepth > 1 ? "返回上一层" : "关闭弹窗"}
+    >
+      {children}
+    </SharedModal>
+  );
 }
 
 export function FormModal({
@@ -456,7 +489,12 @@ export function Field({
   hint?: string;
   required?: boolean;
 }) {
-  return <SharedField label={label + (required ? " *" : "")}>{children}{hint && <small>{hint}</small>}</SharedField>;
+  return (
+    <SharedField label={label + (required ? " *" : "")}>
+      {children}
+      {hint && <small>{hint}</small>}
+    </SharedField>
+  );
 }
 
 export function MemberSelect({

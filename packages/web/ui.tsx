@@ -19,10 +19,8 @@ import {
   LogOut,
   FileText,
 } from "lucide-react";
-import { api, mutate, href, url, native, onSessionChange } from "./api";
+import { api, mutate, href, url, onSessionChange } from "./api";
 import { modules, type ModuleId } from "../contracts/modules";
-import { Filesystem, Directory } from "@capacitor/filesystem";
-import { Share } from "@capacitor/share";
 const PdfPreview = lazy(() => import("./PdfPreview"));
 export function Button({
   children,
@@ -398,52 +396,15 @@ export function Download({
   name: string;
   children?: ReactNode;
 }) {
-  const [error, setError] = useState("");
   return (
-    <>
-      <a
-        className="oa-text-link"
-        href={url(module, path)}
-        download={name}
-        onClick={async (e) => {
-          if (!native) return;
-          e.preventDefault();
-          try {
-            const r = await fetch(url(module, path), {
-              credentials: "include",
-            });
-            if (!r.ok) throw new Error("下载失败");
-            const blob = await r.blob(),
-              data = await new Promise<string>((resolve, reject) => {
-                const f = new FileReader();
-                f.onload = () => resolve(String(f.result).split(",")[1]);
-                f.onerror = reject;
-                f.readAsDataURL(blob);
-              });
-            const f = await Filesystem.writeFile({
-              path: "oa-" + Date.now() + "-" + name.replace(/[\\/]/g, "_"),
-              data,
-              directory: Directory.Cache,
-            });
-            await Share.share({ title: name, files: [f.uri] });
-          } catch (e) {
-            setError((e as Error).message);
-          }
-        }}
-      >
-        {children || (
-          <>
-            <DownloadIcon />
-            {name}
-          </>
-        )}
-      </a>
-      {error && (
-        <span role="alert" className="oa-error">
-          {error}
-        </span>
+    <a className="oa-text-link" href={url(module, path)} download={name}>
+      {children || (
+        <>
+          <DownloadIcon />
+          {name}
+        </>
       )}
-    </>
+    </a>
   );
 }
 function DownloadIcon() {

@@ -13,13 +13,7 @@ import {
   PeopleChecks,
   Download,
 } from "../../../packages/web/ui";
-import {
-  api,
-  mutate,
-  dateLabel,
-  bytes,
-  native,
-} from "../../../packages/web/api";
+import { api, mutate, dateLabel, bytes } from "../../../packages/web/api";
 import "../../../packages/web/styles.css";
 const labels: Record<string, string> = {
   draft: "草稿",
@@ -61,9 +55,7 @@ export default function App() {
     }
   };
   useEffect(() => {
-    const id = new URLSearchParams(
-      native ? location.hash.split("?")[1] : location.search,
-    ).get("id");
+    const id = new URLSearchParams(location.search).get("id");
     if (id && data) void open(id);
   }, [!!data]);
   const notices = (data?.notices || []).filter(

@@ -24,7 +24,6 @@ const globalKeys = [
   "OSS_REGION",
   "OSS_BUCKET",
   "COOKIE_SECURE",
-  "NATIVE_ORIGINS",
 ];
 const urls = Object.fromEntries(
   names.map((name, i) => [

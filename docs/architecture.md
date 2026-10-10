@@ -1,12 +1,14 @@
 # OA 平台架构
 
+当前只维护电脑浏览器端，设计与验收基准统一为 **1920 × 1080**。前端没有手机专用页面、原生平台分支或按屏幕宽度切换的布局；各应用保留独立网页入口与构建。
+
 ## 部署边界
 
 采用模块化服务架构：统一入口网关 + 平台身份服务 + 五个独立业务服务。每个应用有自己的前端构建、后端进程、数据库用户、数据库和版本标签。当前可部署在一台主机及一套 MySQL 实例，后续可分别部署到其他主机；同实例的容量和可用性仍属于共享基础设施。
 
 ```mermaid
 flowchart TD
-  UI[网页 / 手机 App] --> Gateway[同域入口网关]
+  UI[电脑浏览器] --> Gateway[同域入口网关]
   Gateway --> Platform[平台：账号与模块授权]
   Gateway --> Project[项目管理]
   Gateway --> Library[资料中心]
@@ -44,13 +46,13 @@ flowchart TD
 
 平台管理员负责账号与模块授权；业务管理员只管理本模块。同一账号可在项目中为管理者，在资料中心为查看者，在财务中为审核人。不能移除最后一位启用的平台管理员或某业务模块管理员。
 
-| 模块 | 角色 | 能力 |
-|---|---|---|
-| 项目 | admin / manager / member | 管理员维护模板；管理者查看管理全部项目；成员按项目成员范围操作，只有指定验收人可验收 |
-| 资料 | admin / member | 管理员管理目录与授权；成员按目录查看/维护权限操作 |
-| 公告 | admin / publisher / member | 管理员管理所有公告；发布人管理自己的公告；读者只能查看阅读范围内的已发布公告 |
-| 财务 | admin / accountant / member | 审核与管理人员查看非草稿单据并共享审核待审申请；财务办理报销记账；申请人管理自己的申请并确认到账 |
-| 任务中心 | admin / member | 管理员管理全部日常任务；成员访问自己创建、负责或验收的任务；只有指定验收人可验收 |
+| 模块     | 角色                        | 能力                                                                                             |
+| -------- | --------------------------- | ------------------------------------------------------------------------------------------------ |
+| 项目     | admin / manager / member    | 管理员维护模板；管理者查看管理全部项目；成员按项目成员范围操作，只有指定验收人可验收             |
+| 资料     | admin / member              | 管理员管理目录与授权；成员按目录查看/维护权限操作                                                |
+| 公告     | admin / publisher / member  | 管理员管理所有公告；发布人管理自己的公告；读者只能查看阅读范围内的已发布公告                     |
+| 财务     | admin / accountant / member | 审核与管理人员查看非草稿单据并共享审核待审申请；财务办理报销记账；申请人管理自己的申请并确认到账 |
+| 任务中心 | admin / member              | 管理员管理全部日常任务；成员访问自己创建、负责或验收的任务；只有指定验收人可验收                 |
 
 同属 MySQL 实例时，六个数据库账户依然互相无权限。没有跨库 JOIN、外键或事务。跨模块读写通过版本化 API；现阶段只有报销可选关联项目，财务通过项目 API 按申请人的项目权限取 ID/编码/名称，并保存名称快照。后续项目变更不改动已有财务记录。项目服务不可用时，无项目关联的报销仍可处理。
 
@@ -79,14 +81,14 @@ flowchart TD
 
 ## 接口契约
 
-| 服务 | 路径及主要资源 |
-|---|---|
-| 平台 | `/api/platform/v1/auth/*`、`bootstrap`、`directory`、`admin/users` |
-| 项目 | `/api/project/v1/workspace`、`templates`、`projects`、`tasks`、`files`、`references` |
-| 资料 | `/api/library/v1/bootstrap`、`folders`、`files`、`files/:id/content` |
-| 公告 | `/api/notices/v1/bootstrap`、`notices`、`publish`、`withdraw`、`read`、`attachments` |
-| 财务 | `/api/finance/v1/bootstrap`、`summary`、`categories`、`expenses`、`submit`、`review`、`return`、`supplement`、`post`、`confirm`、`report-payment`、`verify-payment`、`receipts`、`ledger` |
-| 任务中心 | `/api/task-center/v1/bootstrap`、`summary`、`tasks`、`tasks/:id/action`、`tasks/:id/transfer`、`checklist`、`attachments`、`comments` |
+| 服务     | 路径及主要资源                                                                                                                                                                            |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 平台     | `/api/platform/v1/auth/*`、`bootstrap`、`directory`、`admin/users`                                                                                                                        |
+| 项目     | `/api/project/v1/workspace`、`templates`、`projects`、`tasks`、`files`、`references`                                                                                                      |
+| 资料     | `/api/library/v1/bootstrap`、`folders`、`files`、`files/:id/content`                                                                                                                      |
+| 公告     | `/api/notices/v1/bootstrap`、`notices`、`publish`、`withdraw`、`read`、`attachments`                                                                                                      |
+| 财务     | `/api/finance/v1/bootstrap`、`summary`、`categories`、`expenses`、`submit`、`review`、`return`、`supplement`、`post`、`confirm`、`report-payment`、`verify-payment`、`receipts`、`ledger` |
+| 任务中心 | `/api/task-center/v1/bootstrap`、`summary`、`tasks`、`tasks/:id/action`、`tasks/:id/transfer`、`checklist`、`attachments`、`comments`                                                     |
 
 后端内部 `/health` 单独检查自己的 MySQL 连接，不依赖其他业务应用。外部未知路由返回 404；业务模块停机时网关返回该模块 503，不影响其他转发。
 

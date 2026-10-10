@@ -1,30 +1,9 @@
-import { Capacitor } from "@capacitor/core";
-export const native = Capacitor.isNativePlatform();
-export let API_BASE = (
-  import.meta.env.VITE_API_BASE ||
-  (native ? localStorage.getItem("oa_server") : "") ||
-  ""
-).replace(/\/$/, "");
-export function configureServer(value: string) {
-  const u = new URL(value);
-  if (
-    u.protocol !== "https:" ||
-    u.username ||
-    u.password ||
-    u.pathname !== "/" ||
-    u.search ||
-    u.hash
-  )
-    throw new Error("请输入公司的 HTTPS 系统地址");
-  API_BASE = u.origin;
-  localStorage.setItem("oa_server", u.origin);
-}
+export const API_BASE = (import.meta.env.VITE_API_BASE || "").replace(
+  /\/$/,
+  "",
+);
 export const href = (module = "platform", tail = "") =>
-  native
-    ? (module === "platform"
-        ? "/index.html#/"
-        : "/" + module + "/index.html#/") + tail
-    : (module === "platform" ? "/" : "/" + module + "/") + tail;
+  (module === "platform" ? "/" : "/" + module + "/") + tail;
 export const url = (module: string, path: string) =>
   API_BASE + "/api/" + module + "/v1" + path;
 const sessionChangeKey = "oa-session-change";
@@ -40,13 +19,10 @@ export async function api<T = any>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  if (native && !API_BASE)
-    throw Object.assign(new Error("请设置系统服务器地址"), { status: 401 });
   const response = await fetch(url(module, path), {
     ...options,
     credentials: "include",
     headers: {
-      ...(native ? { "X-OA-Client": "native" } : {}),
       ...(options.body instanceof FormData
         ? {}
         : { "Content-Type": "application/json" }),

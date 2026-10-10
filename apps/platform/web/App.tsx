@@ -20,9 +20,6 @@ import {
   api,
   mutate,
   href,
-  native,
-  configureServer,
-  API_BASE,
   dateLabel,
   onSessionChange,
 } from "../../../packages/web/api";
@@ -40,7 +37,6 @@ import {
   moduleIds,
   type ModuleId,
 } from "../../../packages/contracts/modules";
-import { LocalNotifications } from "@capacitor/local-notifications";
 import "../../../packages/web/styles.css";
 const icons = {
   project: FolderKanban,
@@ -54,10 +50,7 @@ export default function App() {
     [error, setError] = useState<any>(null),
     [loading, setLoading] = useState(true),
     [toast, setToast] = useState("");
-  const page =
-    new URLSearchParams(
-      native ? location.hash.split("?")[1] : location.search,
-    ).get("page") || "home";
+  const page = new URLSearchParams(location.search).get("page") || "home";
   const refreshSequence = useRef(0);
   const refresh = useCallback(async () => {
     const sequence = ++refreshSequence.current;
@@ -96,10 +89,6 @@ export default function App() {
   async function logout() {
     try {
       await mutate("platform", "/auth/logout");
-      if (native) {
-        const p = await LocalNotifications.getPending();
-        if (p.notifications.length) await LocalNotifications.cancel(p);
-      }
       setData(null);
       location.href = href();
     } catch (e) {
@@ -157,7 +146,6 @@ function Login({
           <Form
             submit="登录"
             onSubmit={async (f) => {
-              if (native) configureServer(String(f.get("server")));
               await mutate("platform", "/auth/login", {
                 email: f.get("email"),
                 password: f.get("password"),
@@ -165,17 +153,6 @@ function Login({
               await onLogin();
             }}
           >
-            {native && (
-              <Field label="系统服务器地址">
-                <input
-                  name="server"
-                  defaultValue={API_BASE}
-                  type="url"
-                  placeholder="https://work.example.com"
-                  required
-                />
-              </Field>
-            )}
             <Field label="工作邮箱">
               <input
                 name="email"
@@ -512,24 +489,9 @@ function Profile({
                   {
                     name: f.get("name"),
                     title: f.get("title"),
-                    notify_enabled: native
-                      ? !!f.get("notify_enabled")
-                      : !!user.notify_enabled,
                   },
                   "PATCH",
                 );
-                if (native) {
-                  if (f.get("notify_enabled")) {
-                    const permission =
-                      await LocalNotifications.requestPermissions();
-                    if (permission.display !== "granted")
-                      toast("资料已保存，请在系统设置中允许通知");
-                  } else {
-                    const pending = await LocalNotifications.getPending();
-                    if (pending.notifications.length)
-                      await LocalNotifications.cancel(pending);
-                  }
-                }
                 await refresh();
                 toast("个人资料已更新");
               }}
@@ -548,18 +510,6 @@ function Profile({
               <Field label="工作邮箱">
                 <input value={user.email} disabled />
               </Field>
-              <>
-                {native && (
-                  <label className="oa-check">
-                    <input
-                      type="checkbox"
-                      name="notify_enabled"
-                      defaultChecked={!!user.notify_enabled}
-                    />
-                    手机任务到期提醒
-                  </label>
-                )}
-              </>
             </Form>
           </div>
         </section>

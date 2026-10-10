@@ -11,9 +11,8 @@ import {
   Wallet,
   ListTodo,
 } from "lucide-react";
-import { api, href, mutate, native, onSessionChange } from "./api";
+import { api, href, mutate, onSessionChange } from "./api";
 import { modules, type ModuleId } from "../contracts/modules";
-import { LocalNotifications } from "@capacitor/local-notifications";
 
 const icons = {
   project: FolderKanban,
@@ -217,10 +216,6 @@ export function AppShell({
                 setBusy(true);
                 try {
                   await mutate("platform", "/auth/logout");
-                  if (native) {
-                    const pending = await LocalNotifications.getPending();
-                    await LocalNotifications.cancel(pending).catch(() => {});
-                  }
                   location.href = href();
                 } catch (e) {
                   setError((e as Error).message);

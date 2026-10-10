@@ -3,8 +3,6 @@ node_modules
 .env
 .env.*.local
 .git
-android
-ios
 dist
 test-results
 docs/screenshots

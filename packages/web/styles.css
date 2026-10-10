@@ -946,229 +946,8 @@ fieldset {
   margin-right: 15px;
   font-weight: 400;
 }
-@media (min-width: 1500px) {
-  .oa-main {
-    padding-top: 40px;
-  }
-}
-@media (max-width: 1000px) {
-  .oa-main {
-    padding: 27px 24px 60px;
-  }
-  .oa-masthead {
-    padding: 0 24px;
-  }
-  .oa-cards {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .oa-home-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-  .oa-stat-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .oa-library-layout {
-    grid-template-columns: 180px 1fr;
-    gap: 16px;
-  }
-  .oa-header-end {
-    gap: 15px;
-  }
-}
-@media (max-width: 650px) {
-  .oa-masthead {
-    padding: 0 17px;
-    height: 64px;
-    gap: 12px;
-  }
-  .oa-brand {
-    font-size: 14px;
-  }
-  .oa-brand img {
-    width: 28px;
-    height: 28px;
-  }
-  .oa-current {
-    font-size: 13px;
-  }
-  .oa-header-end {
-    gap: 10px;
-  }
-  .oa-person > span:not(.oa-avatar),
-  .oa-return {
-    font-size: 0;
-    gap: 0;
-  }
-  .oa-main {
-    padding: 24px 16px 50px;
-  }
-  .oa-page-heading {
-    align-items: flex-start;
-    margin-bottom: 22px;
-  }
-  h1 {
-    font-size: 24px;
-  }
-  .oa-eyebrow {
-    font-size: 9px;
-    letter-spacing: 1.2px;
-  }
-  .oa-actions .oa-button {
-    font-size: 12px;
-    padding: 8px 11px;
-  }
-  .oa-hero {
-    padding: 26px 23px;
-    margin-bottom: 24px;
-  }
-  .oa-hero h1 {
-    font-size: 25px;
-  }
-  .oa-hero-art {
-    right: -105px;
-    opacity: 0.65;
-  }
-  .oa-cards {
-    gap: 12px;
-  }
-  .oa-module-card {
-    padding: 20px 18px;
-  }
-  .oa-module-icon {
-    margin-bottom: 20px;
-    width: 40px;
-    height: 40px;
-  }
-  .oa-module-card h2 {
-    font-size: 16px;
-  }
-  .oa-module-card p {
-    font-size: 11px;
-    margin-bottom: 18px;
-  }
-  .oa-module-card footer {
-    font-size: 11px;
-  }
-  .oa-home-grid {
-    grid-template-columns: 1fr;
-    gap: 18px;
-    margin-top: 22px;
-  }
-  .oa-panel-heading {
-    padding: 18px;
-  }
-  .oa-panel-body {
-    padding: 18px;
-  }
-  .oa-stat-grid {
-    gap: 12px;
-  }
-  .oa-stat {
-    padding: 17px;
-  }
-  .oa-stat strong {
-    font-size: 22px;
-  }
-  .oa-toolbar {
-    flex-wrap: wrap;
-  }
-  .oa-search {
-    max-width: none;
-    min-width: 150px;
-  }
-  .oa-toolbar select {
-    max-width: 150px;
-  }
-  .oa-tabs {
-    gap: 23px;
-    font-size: 13px;
-  }
-  .oa-table th,
-  .oa-table td {
-    padding: 13px 16px;
-  }
-  .oa-library-layout {
-    display: flex;
-    flex-direction: column;
-  }
-  .oa-folder-nav {
-    display: flex;
-    overflow: auto;
-    padding: 8px;
-    align-items: center;
-    gap: 4px;
-  }
-  .oa-folder-nav button {
-    width: auto;
-    white-space: nowrap;
-    margin: 0;
-    padding: 10px 12px;
-  }
-  .oa-folder-nav h3 {
-    display: none;
-  }
-  .oa-folder-nav .oa-count {
-    display: none;
-  }
-  .oa-grid {
-    grid-template-columns: 1fr;
-  }
-  .oa-grid .wide {
-    grid-column: auto;
-  }
-  .oa-modal-body {
-    padding: 20px;
-  }
-  .oa-modal > header {
-    padding: 17px 20px;
-  }
-  .oa-detail-meta {
-    grid-template-columns: 1fr 1fr;
-    padding: 16px;
-    gap: 15px;
-  }
-  .oa-notice-card {
-    padding: 20px;
-  }
-  .oa-expense-item {
-    grid-template-columns: 1fr 1fr 24px;
-    padding: 13px;
-    gap: 10px;
-  }
-  .oa-expense-item > .oa-field:nth-child(3) {
-    grid-column: 1/3;
-    grid-row: 2;
-  }
-  .oa-expense-item > .oa-icon {
-    grid-column: 3;
-    grid-row: 1;
-  }
-  .oa-expense-item .item-description {
-    grid-column: 1/-1;
-  }
-  .oa-login {
-    display: block;
-  }
-  .oa-login-story {
-    min-height: 200px;
-    padding: 28px;
-  }
-  .oa-login-story h1 {
-    font-size: 25px;
-    margin: 20px 0 0;
-  }
-  .oa-login-story p {
-    display: none;
-  }
-  .oa-login-form {
-    padding: 32px 25px;
-  }
-  .oa-people-checks {
-    grid-template-columns: 1fr;
-  }
-  .oa-preview-pdf {
-    height: 430px;
-  }
+.oa-main {
+  padding-top: 40px;
 }
 
 .pdf-viewer {
@@ -1240,52 +1019,22 @@ fieldset {
   width: 26px;
   height: 26px;
 }
-@media (max-width: 570px) {
-  .pdf-name {
-    display: none;
-  }
-  .pdf-toolbar {
-    justify-content: center;
-  }
-  .pdf-canvas-container {
-    max-height: 470px;
-  }
-}
-
-@media (max-width: 650px) {
-  .oa-toolbar input[type="date"] {
-    width: calc((100% - 38px) / 2) !important;
-    min-width: 0;
-  }
-  .oa-expense-item {
-    grid-template-columns: minmax(0, 1fr) 24px;
-  }
-  .oa-expense-item > .oa-field {
-    grid-column: 1/-1;
-  }
-  .oa-expense-item > .oa-field:first-child {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .oa-expense-item > .oa-field:nth-child(2) {
-    grid-row: 2;
-  }
-  .oa-expense-item > .oa-field:nth-child(3) {
-    grid-column: 1/-1;
-    grid-row: 3;
-  }
-  .oa-expense-item > .oa-icon {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .oa-expense-item .item-description {
-    grid-row: 4;
-  }
-}
 .oa-library-layout > section {
   min-width: 0;
 }
 
-.oa-task-summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:19px 23px;margin-top:20px;font-size:13px;}.oa-task-summary .oa-actions{gap:23px;}.oa-task-summary svg{color:#7c3aed;}
-@media(max-width:600px){.oa-task-summary{align-items:flex-start;flex-wrap:wrap;padding:16px;}.oa-task-summary .oa-actions{gap:18px;}}
-
+.oa-task-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 19px 23px;
+  margin-top: 20px;
+  font-size: 13px;
+}
+.oa-task-summary .oa-actions {
+  gap: 23px;
+}
+.oa-task-summary svg {
+  color: #7c3aed;
+}

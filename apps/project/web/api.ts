@@ -1,5 +1,5 @@
 import { api as moduleApi, API_BASE } from "../../../packages/web/api";
-export { API_BASE, configureServer } from "../../../packages/web/api";
+export { API_BASE } from "../../../packages/web/api";
 export const api = <T = any>(path: string, options: RequestInit = {}) =>
   moduleApi<T>(
     path.startsWith("/auth/") ? "platform" : "project",

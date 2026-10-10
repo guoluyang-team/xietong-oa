@@ -9,10 +9,7 @@ import {
 } from "react";
 import type { Workspace } from "./types";
 import { api } from "./api";
-import { isNative, syncNativeReminders, clearNativeReminders } from "./native";
-import { App as NativeApp } from "@capacitor/app";
 import { onSessionChange } from "../../../packages/web/api";
-import { LocalNotifications } from "@capacitor/local-notifications";
 import { updateModalStack, type ModalSpec } from "../../../shared/workflow";
 interface Context {
   data: Workspace;
@@ -101,27 +98,6 @@ export function WorkspaceProvider({
       stopWatchingSession();
     };
   }, [refresh]);
-  useEffect(() => {
-    if (!isNative) return;
-    void syncNativeReminders(data).catch(console.error);
-  }, [data]);
-  useEffect(() => {
-    if (!isNative) return;
-    const resume = NativeApp.addListener("appStateChange", (state) => {
-      if (state.isActive) void refresh().catch(() => {});
-    });
-    const notification = LocalNotifications.addListener(
-      "localNotificationActionPerformed",
-      (event) => {
-        const taskId = event.notification.extra?.taskId;
-        if (taskId) open({ kind: "task", id: taskId });
-      },
-    );
-    return () => {
-      void resume.then((h) => h.remove());
-      void notification.then((h) => h.remove());
-    };
-  }, [refresh]);
   const mutate = async (
     path: string,
     body: any = {},
@@ -138,7 +114,6 @@ export function WorkspaceProvider({
   };
   const logout = async () => {
     await api("/auth/logout", { method: "POST" });
-    await clearNativeReminders().catch(console.error);
     onLogout();
   };
   return (

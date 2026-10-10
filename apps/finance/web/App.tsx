@@ -39,7 +39,6 @@ import {
   amount,
   dateLabel,
   bytes,
-  native,
 } from "../../../packages/web/api";
 import "../../../packages/web/styles.css";
 import "./styles.css";
@@ -52,9 +51,7 @@ const nextPerson = (e: any) =>
 export default function App() {
   const state = useModule("finance"),
     { data, act } = state;
-  const initialQuery = new URLSearchParams(
-    native ? location.hash.split("?")[1] : location.search,
-  );
+  const initialQuery = new URLSearchParams(location.search);
   const [tab, setTab] = useState(initialQuery.get("view") || ""),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState(initialQuery.get("status") || ""),
@@ -475,28 +472,6 @@ export default function App() {
                           : "暂无申请记录"}
                   </Empty>
                 )}
-                <div className="oa-finance-cards">
-                  {pageItems.map((e: any) => (
-                    <button
-                      className="oa-finance-card"
-                      key={e.id}
-                      onClick={() => void open(e.id)}
-                    >
-                      <div>
-                        <strong>{e.title}</strong>
-                        <Badge tone={status[e.status][1]}>
-                          {status[e.status][0]}
-                        </Badge>
-                      </div>
-                      <small>{e.code}</small>
-                      <div>
-                        <small>{person(e.applicant_id)}</small>
-                        <span className="oa-money">¥ {amount(e.total)}</span>
-                      </div>
-                      <p>{hint(e)}</p>
-                    </button>
-                  ))}
-                </div>
                 {!!visible.length && (
                   <div className="oa-pagination">
                     <span>
