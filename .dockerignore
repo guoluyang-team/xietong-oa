@@ -1,0 +1,14 @@
+node_modules
+.runtime
+.env
+.env.*.local
+.git
+android
+ios
+dist
+test-results
+docs/screenshots
+*.log
+
+deploy/env
+deploy/web

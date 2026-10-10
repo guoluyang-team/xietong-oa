@@ -1,0 +1,28 @@
+CREATE TABLE IF NOT EXISTS notices (
+ id CHAR(36) PRIMARY KEY, title VARCHAR(160) NOT NULL, body MEDIUMTEXT NOT NULL,
+ author_id CHAR(36) NOT NULL, status ENUM('draft','published','withdrawn') NOT NULL DEFAULT 'draft',
+ audience ENUM('all','selected') NOT NULL DEFAULT 'all', pinned BOOLEAN NOT NULL DEFAULT FALSE,
+ revision INT NOT NULL DEFAULT 0, published_at DATETIME,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ INDEX(status,published_at)
+);
+CREATE TABLE IF NOT EXISTS recipients (
+ notice_id CHAR(36) NOT NULL, user_id CHAR(36) NOT NULL, PRIMARY KEY(notice_id,user_id), FOREIGN KEY(notice_id) REFERENCES notices(id)
+);
+CREATE TABLE IF NOT EXISTS readings (
+ notice_id CHAR(36) NOT NULL, revision INT NOT NULL, user_id CHAR(36) NOT NULL, read_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(notice_id,revision,user_id), FOREIGN KEY(notice_id) REFERENCES notices(id)
+);
+CREATE TABLE IF NOT EXISTS attachments (
+ id CHAR(36) PRIMARY KEY, notice_id CHAR(36) NOT NULL, name VARCHAR(240) NOT NULL, object_key VARCHAR(500) NOT NULL UNIQUE,
+ mime_type VARCHAR(160) NOT NULL, size BIGINT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(notice_id) REFERENCES notices(id)
+);
+CREATE TABLE IF NOT EXISTS publications (
+ notice_id CHAR(36) NOT NULL, revision INT NOT NULL, snapshot JSON NOT NULL, actor_id CHAR(36) NOT NULL,
+ published_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(notice_id,revision), FOREIGN KEY(notice_id) REFERENCES notices(id)
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+ id CHAR(36) PRIMARY KEY, notice_id CHAR(36) NOT NULL, actor_id CHAR(36) NOT NULL, action VARCHAR(80) NOT NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(notice_id) REFERENCES notices(id)
+);

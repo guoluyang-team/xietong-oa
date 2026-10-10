@@ -1,0 +1,237 @@
+import { envName } from "../packages/contracts/modules.ts";
+import "dotenv/config";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import mysql from "mysql2/promise";
+import {
+  S3Client,
+  ListObjectsV2Command,
+  DeleteObjectsCommand,
+  DeleteBucketCommand,
+} from "@aws-sdk/client-s3";
+test("六个模块示例初始化完整且重复执行不生成重复数据", async () => {
+  const stamp = Date.now().toString(36),
+    names = [
+      "platform",
+      "project",
+      "library",
+      "notices",
+      "finance",
+      "task-center",
+    ],
+    bucket = "oa-seed-" + stamp;
+  const socket =
+    "/tmp/projectflow-" +
+    createHash("sha256").update(process.cwd()).digest("hex").slice(0, 10) +
+    ".sock";
+  const root = await mysql.createConnection(
+    process.env.TEST_MYSQL_ROOT_PASSWORD
+      ? {
+          host: process.env.MYSQL_HOST,
+          port: Number(process.env.MYSQL_PORT),
+          user: "root",
+          password: process.env.TEST_MYSQL_ROOT_PASSWORD,
+        }
+      : {
+          socketPath: socket,
+          user: "root",
+          password: await readFile(".runtime/mysql-root-secret", "utf8"),
+        },
+  );
+  process.env.NODE_ENV = "test";
+  process.env.STORAGE_DRIVER = "s3";
+  process.env.S3_BUCKET = bucket;
+  process.env.DEMO_PASSWORD = "SeedVerification2026!";
+  const dbs: Record<string, any> = {};
+  try {
+    for (const n of names) {
+      const p = "OA_" + envName(n) + "_DB_",
+        database = "os_" + stamp + "_" + n.replaceAll("-", "_");
+      process.env[p + "NAME"] = database;
+      process.env[p + "USER"] = database;
+      process.env[p + "PASSWORD"] = randomBytes(16).toString("hex");
+      await root.query(
+        "CREATE DATABASE " +
+          mysql.escapeId(database) +
+          " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
+      );
+      await root.query("CREATE USER ?@? IDENTIFIED BY ?", [
+        database,
+        "localhost",
+        process.env[p + "PASSWORD"],
+      ]);
+      await root.query(
+        "GRANT ALL PRIVILEGES ON " + mysql.escapeId(database) + ".* TO ?@?",
+        [database, "localhost"],
+      );
+    }
+    const { migrate } = await import("../scripts/oa-database.ts");
+    for (const n of names) {
+      await migrate(n);
+      dbs[n] = await import(`../apps/${n}/server/db.ts`);
+    }
+    const { initStorage } = await import("../packages/server/storage.ts");
+    await initStorage();
+    const { seed } = await import("../scripts/oa-seed.ts");
+    for (let iteration = 0; iteration < 3; iteration++) {
+      await seed();
+      assert.equal(
+        (await dbs.platform.one("SELECT COUNT(*) AS n FROM users")).n,
+        6,
+      );
+      assert.equal(
+        (await dbs.platform.one("SELECT COUNT(*) AS n FROM module_grants")).n,
+        30,
+      );
+      assert.equal(
+        (await dbs.project.one("SELECT COUNT(*) AS n FROM projects")).n,
+        4,
+      );
+      assert.equal(
+        (await dbs.project.one("SELECT COUNT(*) AS n FROM tasks")).n,
+        20,
+      );
+      assert.equal(
+        (await dbs.project.one("SELECT COUNT(*) AS n FROM files")).n,
+        8,
+      );
+      assert.equal(
+        (
+          await dbs.project.one(
+            "SELECT COUNT(*) AS n FROM tasks WHERE owner_id=reviewer_id OR due_date<start_date",
+          )
+        ).n,
+        0,
+      );
+      assert.equal(
+        (
+          await dbs.project.one(
+            "SELECT COUNT(*) AS n FROM tasks t JOIN checklist_items c ON c.task_id=t.id WHERE t.status IN ('done','review') AND c.done=0",
+          )
+        ).n,
+        0,
+      );
+      assert.equal(
+        (await dbs.library.one("SELECT COUNT(*) AS n FROM files")).n,
+        8,
+      );
+      assert.equal(
+        (await dbs.notices.one("SELECT COUNT(*) AS n FROM notices")).n,
+        4,
+      );
+      assert.equal(
+        (await dbs.finance.one("SELECT COUNT(*) AS n FROM expenses")).n,
+        6,
+      );
+      assert.equal(
+        (await dbs.finance.one("SELECT COUNT(*) AS n FROM ledger")).n,
+        3,
+      );
+      assert.equal(
+        (await dbs["task-center"].one("SELECT COUNT(*) AS n FROM tasks")).n,
+        20,
+      );
+      assert.equal(
+        (await dbs["task-center"].one("SELECT COUNT(*) AS n FROM attachments"))
+          .n,
+        20,
+      );
+      assert.equal(
+        (
+          await dbs["task-center"].one(
+            "SELECT COUNT(*) AS n FROM checklist_items",
+          )
+        ).n,
+        60,
+      );
+      assert.equal(
+        (
+          await dbs["task-center"].one(
+            "SELECT COUNT(*) AS n FROM tasks WHERE owner_id=reviewer_id OR start_date>due_date",
+          )
+        ).n,
+        0,
+      );
+      assert.equal(
+        (
+          await dbs["task-center"].one(
+            "SELECT COUNT(*) AS n FROM tasks t JOIN checklist_items c ON c.task_id=t.id WHERE t.status IN ('review','done') AND c.done=0",
+          )
+        ).n,
+        0,
+      );
+      assert.equal(
+        (
+          await dbs["task-center"].one(
+            "SELECT COUNT(DISTINCT status) AS n FROM tasks",
+          )
+        ).n,
+        5,
+      );
+    }
+    const member = await dbs.platform.one(
+      "SELECT id FROM users WHERE email='member5@projectflow.local'",
+    );
+    await dbs.platform.run(
+      "DELETE FROM module_grants WHERE user_id=? AND module_id='task-center'",
+      [member.id],
+    );
+    await seed();
+    assert.equal(
+      await dbs.platform.one(
+        "SELECT * FROM module_grants WHERE user_id=? AND module_id='task-center'",
+        [member.id],
+      ),
+      undefined,
+      "重新加载示例不能恢复已撤销授权",
+    );
+    assert.equal(
+      (
+        await dbs["task-center"].one(
+          "SELECT COUNT(*) AS n FROM tasks WHERE status IN ('todo','doing','review') AND due_date<CURDATE()",
+        )
+      ).n,
+      3,
+    );
+  } finally {
+    for (const db of Object.values(dbs)) await db.pool.end();
+    for (const n of names) {
+      await root.query(
+        "DROP DATABASE IF EXISTS " +
+          mysql.escapeId(process.env["OA_" + envName(n) + "_DB_NAME"]!),
+      );
+      await root.query("DROP USER IF EXISTS ?@?", [
+        process.env["OA_" + envName(n) + "_DB_USER"],
+        "localhost",
+      ]);
+    }
+    await root.end();
+    const s3 = new S3Client({
+      region: "us-east-1",
+      endpoint: process.env.S3_ENDPOINT,
+      forcePathStyle: true,
+      credentials: {
+        accessKeyId: process.env.S3_ACCESS_KEY || "S3RVER",
+        secretAccessKey: process.env.S3_SECRET_KEY || "S3RVER",
+      },
+    });
+    let token: string | undefined;
+    do {
+      const list = await s3.send(
+        new ListObjectsV2Command({ Bucket: bucket, ContinuationToken: token }),
+      );
+      if (list.Contents?.length)
+        await s3.send(
+          new DeleteObjectsCommand({
+            Bucket: bucket,
+            Delete: { Objects: list.Contents.map((o) => ({ Key: o.Key! })) },
+          }),
+        );
+      token = list.NextContinuationToken;
+    } while (token);
+    await s3.send(new DeleteBucketCommand({ Bucket: bucket }));
+    s3.destroy();
+  }
+});

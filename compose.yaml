@@ -1,0 +1,70 @@
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+      TZ: Asia/Shanghai
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--default-time-zone=+08:00"]
+    volumes: ["mysql-data:/var/lib/mysql"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  gateway:
+    image: oa/gateway:${GATEWAY_VERSION:-1.0.0}
+    build: {context: ., target: runtime, args: {OA_MODULE: gateway}}
+    restart: unless-stopped
+    env_file: deploy/env/gateway.env
+    ports: ["127.0.0.1:3001:3001"]
+    networks: [edge]
+    volumes: ["./deploy/web:/app/dist/web:ro"]
+  platform:
+    image: oa/platform:${PLATFORM_VERSION:-1.0.0}
+    build: {context: ., target: runtime, args: {OA_MODULE: platform}}
+    restart: unless-stopped
+    env_file: deploy/env/platform.env
+    networks: [edge, data]
+  project:
+    image: oa/project:${PROJECT_VERSION:-1.0.0}
+    build: {context: ., target: runtime, args: {OA_MODULE: project}}
+    restart: unless-stopped
+    env_file: deploy/env/project.env
+    networks: [edge, data]
+  library:
+    image: oa/library:${LIBRARY_VERSION:-1.0.0}
+    build: {context: ., target: runtime, args: {OA_MODULE: library}}
+    restart: unless-stopped
+    env_file: deploy/env/library.env
+    networks: [edge, data]
+  notices:
+    image: oa/notices:${NOTICES_VERSION:-1.0.0}
+    build: {context: ., target: runtime, args: {OA_MODULE: notices}}
+    restart: unless-stopped
+    env_file: deploy/env/notices.env
+    networks: [edge, data]
+  finance:
+    image: oa/finance:${FINANCE_VERSION:-1.0.0}
+    build: {context: ., target: runtime, args: {OA_MODULE: finance}}
+    restart: unless-stopped
+    env_file: deploy/env/finance.env
+    networks: [edge, data]
+  task-center:
+    image: oa/task-center:${TASK_CENTER_VERSION:-1.0.0}
+    build: {context: ., target: runtime, args: {OA_MODULE: task-center}}
+    restart: unless-stopped
+    env_file: deploy/env/task-center.env
+    networks: [edge, data]
+  db-init:
+    profiles: [tools]
+    build: {context: ., target: provision}
+    env_file: .env
+    environment: {NODE_ENV: production, SEED_DEMO: "false", MYSQL_HOST: mysql, MYSQL_PORT: "3306"}
+    networks: [data]
+networks:
+  edge:
+  data: {internal: true}
+volumes:
+  mysql-data:

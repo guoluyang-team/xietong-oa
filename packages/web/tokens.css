@@ -1,0 +1,17 @@
+:root {
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --text: #182438;
+  --muted: #66758a;
+  --bg: #f6f8fb;
+  --surface: #ffffff;
+  --border: #e3e8ef;
+  --line: var(--border);
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --shadow: 0 1px 2px #18243805;
+  --space-page: 32px;
+  --content-width: 1500px;
+  --header-height: 68px;
+}

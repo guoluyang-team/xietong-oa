@@ -1,0 +1,10 @@
+# Add these locations to an existing HTTPS server block for APP_ORIGIN.
+# TLS certificates and server_name are supplied by your deployment environment.
+client_max_body_size 52m;
+location / {
+  proxy_pass http://127.0.0.1:3001;
+  proxy_http_version 1.1;
+  proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_read_timeout 120s;
+}

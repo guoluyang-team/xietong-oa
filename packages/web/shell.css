@@ -1,0 +1,87 @@
+/* Platform layout: shared by the portal and every independently built app. */
+.oa-app { min-height: 100dvh; }
+.oa-masthead { height: var(--header-height); padding: 0 32px; gap: 22px; background: var(--surface); }
+.oa-main { width: 100%; max-width: var(--content-width); padding: var(--space-page) 32px 64px; min-width: 0; }
+.oa-header-end { gap: 20px; }
+.oa-person-info { display: flex; flex-direction: column; gap: 1px; }
+.oa-person-info strong { font-size: 13px; font-weight: 550; color: var(--text); }
+.oa-person-info small { font-size: 11px; color: var(--muted); }
+.oa-app-switcher { position: relative; }
+.oa-switch-trigger { display: flex; align-items: center; gap: 9px; border: 0; background: transparent; padding: 9px 10px; border-radius: var(--radius-control); white-space: nowrap; font-weight: 550; }
+.oa-switch-trigger:hover, .oa-switch-trigger[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
+.oa-app-menu { position: absolute; top: calc(100% + 12px); left: 0; min-width: 236px; padding: 7px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: 0 12px 36px #18243818; z-index: 40; }
+.oa-app-menu a { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 7px; }
+.oa-app-menu a span { flex: 1; }
+.oa-app-menu a:hover, .oa-app-menu a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
+.oa-app-menu p { padding: 12px; margin: 0; color: var(--muted); font-size: 12px; }
+.oa-subnav { border-bottom: 1px solid var(--line); background: var(--surface); }
+.oa-subnav > nav { max-width: var(--content-width); margin: auto; padding: 0 32px; display: flex; gap: 26px; overflow: auto; scrollbar-width: thin; }
+.oa-subnav a { display: inline-flex; align-items: center; gap: 7px; padding: 15px 1px; border-bottom: 2px solid transparent; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.oa-subnav a:hover, .oa-subnav a.active { color: var(--accent); }
+.oa-subnav a.active { border-color: var(--accent); font-weight: 600; }
+.oa-page-heading { margin-bottom: 24px; min-height: 38px; }
+.oa-page-heading h1 { font-size: 25px; font-weight: 600; letter-spacing: -.5px; }
+.oa-page-description { margin: 7px 0 0; font-size: 13px; color: var(--muted); }
+.oa-breadcrumb { margin-bottom: 10px; color: var(--muted); font-size: 12px; }
+.oa-section-nav { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: #fff; margin-bottom: 20px; }
+.oa-section-nav button { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; white-space: nowrap; border: 0; background: transparent; border-radius: 6px; color: var(--muted); font-size: 13px; }
+.oa-section-nav button[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.oa-section-nav button:hover { background: #f4f7fc; }
+.oa-skip-link { position: fixed; top: -80px; left: 20px; padding: 12px; background: #fff; z-index: 1000; }
+.oa-skip-link:focus { top: 12px; }
+.oa-shell-tools { display: flex; align-items: center; }
+.oa-modal > header h2 { margin: 0; }
+.oa-modal > header p { margin: 5px 0 0; font-size: 12px; }
+.oa-badge { display: inline-flex; align-items: center; gap: 5px; }
+.oa-badge.purple { color: #7c3aed; background: #f3edff; }
+.oa-badge i { width: 5px; height: 5px; background: currentColor; border-radius: 50%; }
+.oa-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 14px 20px; border-top: 1px solid var(--line); }
+.oa-pagination span { font-size: 12px; color: var(--muted); }
+.oa-stat[role="button"], button.oa-stat { text-align: left; font: inherit; color: inherit; }
+.oa-stat[aria-pressed="true"] { border-color: #9ebcf9; background: #f7faff; }
+.oa-workflow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 22px 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #fafbfd; }
+.oa-workflow div { display: flex; gap: 7px; align-items: center; color: var(--muted); font-size: 12px; }
+.oa-workflow div::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #d3dae5; }
+.oa-workflow div.done::before { background: #059669; }
+.oa-workflow div.current { color: var(--accent); font-weight: 600; }
+.oa-workflow div.current::before { background: var(--accent); box-shadow: 0 0 0 3px #2563eb15; }
+.oa-context-note { margin: 16px 0; padding: 13px 16px; border: 1px solid #f0dcac; border-radius: 8px; background: #fffbef; color: #8b651b; font-size: 13px; }
+.oa-finance-cards { display: none; }
+:where(button, a):focus-visible { outline: 3px solid #93b4f7; outline-offset: 3px; }
+@media (max-width: 800px) {
+ .oa-masthead { gap: 12px; padding: 0 20px; }
+ .oa-header-end { gap: 12px; }
+ .oa-admin-link span { display: none; }
+ .oa-main { padding: 24px 20px 48px; }
+ .oa-subnav > nav { padding: 0 20px; gap: 22px; }
+}
+@media (max-width: 650px) {
+ :root { --header-height: 62px; }
+ .oa-masthead { padding: 0 16px; gap: 8px; }
+ .oa-brand strong, .oa-divider, .oa-person-info, .oa-shell-tools, .oa-admin-link { display: none; }
+ .oa-brand img { width: 30px; height: 30px; }
+ .oa-switch-trigger { padding: 9px 5px; gap: 7px; font-size: 14px; }
+ .oa-header-end { gap: 9px; }
+ .oa-main { padding: 22px 16px 40px; }
+ .oa-page-heading { flex-wrap: wrap; gap: 14px; }
+ .oa-page-heading h1 { font-size: 22px; }
+ .oa-page-heading > .oa-actions { margin-left: auto; }
+ .oa-page-heading .oa-actions .oa-button { min-height: 38px; padding: 8px 12px; font-size: 13px; }
+ .oa-subnav > nav { padding: 0 16px; gap: 20px; }
+ .oa-subnav a { padding: 13px 0; }
+ .oa-subnav a svg { display: none; }
+ .oa-section-nav { margin-bottom: 16px; }
+ .oa-section-nav button { padding: 10px 12px; }
+ .oa-app-menu { left: -38px; }
+ .oa-toast { max-width: calc(100vw - 32px); width: max-content; bottom: 18px; }
+ .oa-loading { padding: 60px 16px; }
+ .oa-workflow { gap: 12px; grid-template-columns: repeat(2, 1fr); }
+ .oa-finance-table { display: none; }
+ .oa-finance-cards { display: grid; }
+ .oa-finance-card { padding: 18px; display: grid; gap: 10px; border: 0; border-bottom: 1px solid var(--line); background: white; text-align: left; }
+ .oa-finance-card > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+ .oa-finance-card strong { overflow-wrap: anywhere; }
+ .oa-finance-card small { font-size: 12px; }
+ .oa-finance-card .oa-money { font-size: 17px; font-weight: 600; }
+ .oa-pagination { justify-content: space-between; gap: 8px; padding: 12px; }
+}
