@@ -164,11 +164,15 @@ export function Form({
   children,
   submit = "保存",
   onCancel,
+  disabled = false,
+  submitDisabled = false,
 }: {
   onSubmit: (f: FormData) => Promise<unknown>;
   children: ReactNode;
   submit?: string;
   onCancel?: () => void;
+  disabled?: boolean;
+  submitDisabled?: boolean;
 }) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -176,7 +180,7 @@ export function Form({
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        if (busy) return;
+        if (busy || disabled || submitDisabled) return;
         setBusy(true);
         setError("");
         try {
@@ -188,7 +192,7 @@ export function Form({
         }
       }}
     >
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy || disabled}>
         {children}
         {error && (
           <div role="alert" className="oa-error">
@@ -201,7 +205,7 @@ export function Form({
               取消
             </Button>
           )}
-          <Button type="submit">
+          <Button type="submit" disabled={submitDisabled}>
             {busy ? <LoaderCircle size={16} className="spin" /> : null}
             {busy ? "正在保存…" : submit}
           </Button>

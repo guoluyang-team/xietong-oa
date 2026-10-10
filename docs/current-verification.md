@@ -22,9 +22,10 @@
 - 报销列表只有一组状态标签，显示各状态单据数；搜索与状态筛选组合使用。不再使用重复的统计卡片、状态下拉框或“下一步”列。
 - 申请人直接进入报销列表；审核、财务角色使用“报销单 / 费用台账”两个入口。状态分类分别符合六状态、排除草稿、排除草稿和待审核的可见范围。
 - 列表显示申请事项、申请日期、金额和状态，公司视角增加申请人。首页待办分别显示草稿、待补充材料和待确认到账，直接进入对应的状态分类。
-- 详情以单据标题、金额和状态开头，按内容展示申请信息、费用明细、实际退回要求、补充说明和付款信息。删除通用状态提示、流程进度条和重复金额。
-- 处理记录默认折叠，展开后只呈现状态转换。底部只显示当前角色可以执行的操作，有操作时固定在弹窗底部。
-- 凭证仍按费用明细多文件管理。未选择文件时隐藏上传按钮，选择后显示待上传文件、移除操作与上传按钮。
+- 同类页面使用固定信息结构，不因字段为空隐藏区域。新建、编辑、详情均将申请说明放在费用明细之前；详情始终显示申请人、申请日期、审核人和关联项目，空值用“未填写”“未关联”或“—”占位。
+- 详情始终保留申请说明、费用明细、退回 / 补充要求、补充说明、付款信息和处理记录。说明采用固定高度区域，长文本在区域内滚动；处理记录直接展示，空记录显示占位。
+- 同一角色的操作入口与顺序固定，不可用时置灰；角色本身无权执行的操作不展示。上传区域、上传按钮和待上传文件区始终保留，空队列显示“未选择文件”，未选文件时禁用上传。
+- 报销列表和台账在无数据时保留表头；清除搜索和翻页按钮保留原位并按条件禁用。台账的关联项目使用固定列。
 
 ## 模块清理
 
@@ -61,9 +62,9 @@
 - 重建命令实际执行通过。前后内容校验确认平台账号、授权、会话及财务数据保持一致；隔离测试另验证了清空任务库后不会恢复已撤销的授权。
 - 1920 × 1080 浏览器检查：办公首页、项目、资料、公告、财务、任务中心正常加载，无整页横向溢出。
 - 浏览器核对：资料文件预览、公告详情与报销说明一致；成员只见可阅读公告。任务筛选、状态看板、完成材料和处理记录可正常打开；项目排期及账号设置正常。
-- 财务页面浏览器验收：53 项检查通过，覆盖三种角色、六状态筛选、搜索与空结果、首页待办定位、刷新保留筛选、无权状态参数、详情操作、必填退回原因、付款信息、处理记录折叠、台账筛选和 1920 × 1080 无横向溢出。
+- 财务页面确定性验收：57 项浏览器检查通过，覆盖六种状态下固定信息区、同一角色的固定操作顺序与启用条件、申请说明填写与清空时的位置、凭证选择及移除后的按钮状态、空列表与空台账保留表头，以及 1920 × 1080 无横向溢出。
 - 浏览器实际验证每项费用可同时选择多文件、分次追加、重复文件去重和移除待上传文件；临时文件已清理，未写入业务数据。浏览器无错误或警告日志。
 
-验收日志位于 `.runtime/finance-layout-*`；模块清理的数据检查结果位于 `.runtime/module-cleanup-*`，仅保存在本机。
+验收日志位于 `.runtime/finance-fixed-layout-*`；模块清理的数据检查结果位于 `.runtime/module-cleanup-*`，仅保存在本机。
 
-页面截图：[办公首页](screenshots/platform-current.png)、[项目](screenshots/project-current.png)、[资料](screenshots/library-current.png)、[报销规范预览](screenshots/library-guide-current.png)、[公告](screenshots/notices-current.png)、[任务看板](screenshots/task-center-current.png)、[任务处理记录](screenshots/task-history-current.png)、[财务列表](screenshots/finance-current.png)、[草稿详情](screenshots/finance-current-detail.png)、[审核人列表](screenshots/finance-review-current.png)、[财务列表](screenshots/finance-accounting-current.png)。
+页面截图：[办公首页](screenshots/platform-current.png)、[项目](screenshots/project-current.png)、[资料](screenshots/library-current.png)、[报销规范预览](screenshots/library-guide-current.png)、[公告](screenshots/notices-current.png)、[任务看板](screenshots/task-center-current.png)、[任务处理记录](screenshots/task-history-current.png)、[财务列表](screenshots/finance-current.png)、[草稿详情](screenshots/finance-current-detail.png)、[补充材料详情](screenshots/finance-supplement-detail.png)、[审核人列表](screenshots/finance-review-current.png)、[财务列表](screenshots/finance-accounting-current.png)。

@@ -22,9 +22,7 @@ export function ReceiptPicker({
           <Plus size={15} />
           添加凭证
         </Button>
-        <span aria-live="polite">
-          {files.length > 0 ? `待上传 ${files.length} 个文件` : ""}
-        </span>
+        <span aria-live="polite">待上传 {files.length} 个文件</span>
       </div>
       <input
         ref={input}
@@ -45,27 +43,28 @@ export function ReceiptPicker({
           event.currentTarget.value = "";
         }}
       />
-      {files.length > 0 && (
-        <ul className="finance-receipt-queue" aria-label="待上传凭证">
-          {files.map((file, index) => (
-            <li key={fileKey(file)}>
-              <FileText size={17} />
-              <div>
-                <span>{file.name}</span>
-                <small>{bytes(file.size)}</small>
-              </div>
-              <button
-                type="button"
-                className="oa-icon"
-                aria-label={`移除待上传凭证 ${file.name}`}
-                onClick={() => onChange(files.filter((_, i) => i !== index))}
-              >
-                <X size={16} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="finance-receipt-queue" aria-label="待上传凭证">
+        {files.length === 0 && (
+          <li className="finance-receipt-empty">未选择文件</li>
+        )}
+        {files.map((file, index) => (
+          <li key={fileKey(file)}>
+            <FileText size={17} />
+            <div>
+              <span>{file.name}</span>
+              <small>{bytes(file.size)}</small>
+            </div>
+            <button
+              type="button"
+              className="oa-icon"
+              aria-label={`移除待上传凭证 ${file.name}`}
+              onClick={() => onChange(files.filter((_, i) => i !== index))}
+            >
+              <X size={16} />
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
