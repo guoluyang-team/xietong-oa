@@ -90,7 +90,10 @@ export function Avatar({
   size?: number;
 }) {
   return (
-    <span className="oa-avatar" style={{ background: color + "16", color, width: size, height: size }}>
+    <span
+      className="oa-avatar"
+      style={{ background: color + "16", color, width: size, height: size }}
+    >
       {name.slice(-2)}
     </span>
   );
@@ -119,23 +122,37 @@ export function Modal({
     ref.current?.showModal();
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = previous; };
+    return () => {
+      document.body.style.overflow = previous;
+    };
   }, []);
   return (
     <dialog
       ref={ref}
       aria-label={title}
       className={"oa-modal " + (wide ? "wide" : "")}
-      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
       onClick={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) {
           const r = e.currentTarget.getBoundingClientRect();
-          if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) onClose();
+          if (
+            e.clientX < r.left ||
+            e.clientX > r.right ||
+            e.clientY < r.top ||
+            e.clientY > r.bottom
+          )
+            onClose();
         }
       }}
     >
       <header>
-        <div><h2>{title}</h2>{subtitle && <p className="oa-muted">{subtitle}</p>}</div>
+        <div>
+          <h2>{title}</h2>
+          {subtitle && <p className="oa-muted">{subtitle}</p>}
+        </div>
         <button className="oa-icon" aria-label={closeLabel} onClick={onClose}>
           <X size={20} />
         </button>
@@ -215,11 +232,15 @@ export function useModule(module: ModuleId) {
   }, [module]);
   useEffect(() => {
     void refresh().catch(() => {});
+    const reload = () => void refresh().catch(() => {});
     const t = setInterval(() => {
-      if (document.visibilityState === "visible")
-        void refresh().catch(() => {});
+      if (document.visibilityState === "visible") reload();
     }, 30000);
-    return () => clearInterval(t);
+    window.addEventListener("focus", reload);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", reload);
+    };
   }, [refresh]);
   useEffect(() => {
     if (!notice) return;
@@ -259,14 +280,39 @@ export function ModuleFrame({
 }) {
   return (
     <AppShell module={module} user={state.data?.user} notice={state.notice}>
-      <PageHeading title={title || modules[module].name} actions={state.data && !state.error ? actions : null} />
+      <PageHeading
+        title={title || modules[module].name}
+        actions={state.data && !state.error ? actions : null}
+      />
       {state.error ? (
         <div className="oa-service-error" role="alert">
-          <h2>{state.error.status === 401 ? "请先登录" : state.error.status === 403 ? "暂无访问权限" : "暂时无法加载此应用"}</h2>
+          <h2>
+            {state.error.status === 401
+              ? "请先登录"
+              : state.error.status === 403
+                ? "暂无访问权限"
+                : "暂时无法加载此应用"}
+          </h2>
           <p>{state.error.message}</p>
-          {[401, 403].includes(state.error.status) ? <a className="oa-button" href={href()}>返回办公首页</a> : <Button onClick={() => void state.refresh().catch(() => {})}><RefreshCw size={16} />重新加载</Button>}
+          {[401, 403].includes(state.error.status) ? (
+            <a className="oa-button" href={href()}>
+              返回办公首页
+            </a>
+          ) : (
+            <Button onClick={() => void state.refresh().catch(() => {})}>
+              <RefreshCw size={16} />
+              重新加载
+            </Button>
+          )}
         </div>
-      ) : !state.data ? <div className="oa-loading"><LoaderCircle className="spin" />正在加载…</div> : children}
+      ) : !state.data ? (
+        <div className="oa-loading">
+          <LoaderCircle className="spin" />
+          正在加载…
+        </div>
+      ) : (
+        children
+      )}
     </AppShell>
   );
 }

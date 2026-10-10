@@ -95,6 +95,9 @@ export default function App() {
     [filtersOpen, setFiltersOpen] = useState(false),
     [edit, setEdit] = useState<any>(undefined),
     [selected, setSelected] = useState(query().get("id") || "");
+  useEffect(() => {
+    setEdit(undefined);
+  }, [data?.user.id, data?.user.role]);
   const person = (id: string) =>
     data?.users.find((u: any) => u.id === id) || { name: "成员" };
   const open = (id: string) => {
@@ -125,7 +128,9 @@ export default function App() {
     setDueFrom("");
     setDueTo("");
   };
-  useEffect(() => { if (data && data.user.role !== "admin" && view === "all") choose("owned"); }, [data?.user.role, view]);
+  useEffect(() => {
+    if (data && data.user.role !== "admin" && view === "all") choose("owned");
+  }, [data?.user.role, view]);
   const tasks = (data?.tasks || [])
     .filter((t: any) => {
       if (view === "owned" && t.owner_id !== data.user.id) return false;
@@ -241,10 +246,19 @@ export default function App() {
         )}
       </div>
       <div className="tc-viewbar">
-        <SectionNav label="任务工作导航" value={view} onChange={choose} items={[
-          { id: "owned", label: "我负责的" }, { id: "review", label: "待我验收" }, { id: "created", label: "我创建的" },
-          ...(data?.user.role === "admin" ? [{ id: "all", label: "全部任务" }] : []),
-        ]} />
+        <SectionNav
+          label="任务工作导航"
+          value={view}
+          onChange={choose}
+          items={[
+            { id: "owned", label: "我负责的" },
+            { id: "review", label: "待我验收" },
+            { id: "created", label: "我创建的" },
+            ...(data?.user.role === "admin"
+              ? [{ id: "all", label: "全部任务" }]
+              : []),
+          ]}
+        />
         <div className="tc-switch" aria-label="任务视图">
           <button
             aria-pressed={mode === "list"}

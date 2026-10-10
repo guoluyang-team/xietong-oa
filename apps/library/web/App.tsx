@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Folder,
   FolderLock,
@@ -35,6 +35,11 @@ export default function App() {
     [query, setQuery] = useState(""),
     [modal, setModal] = useState<any>(null),
     [selectedVersion, setSelectedVersion] = useState("");
+  useEffect(() => {
+    setModal(null);
+    setFolder("all");
+    setSelectedVersion("");
+  }, [data?.user.id, data?.user.role]);
   const admin = data?.user.role === "admin",
     folders = data?.folders || [],
     writable = folders.filter((f: any) => f.can_write);

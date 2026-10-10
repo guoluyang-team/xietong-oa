@@ -57,18 +57,26 @@ export default function App() {
     [error, setError] = useState("");
   const [page, setPage] = useState(1);
   const views = financeViews(data?.user.role || "member");
-  const activeTab = views.some(v => v.id === tab) ? tab : views[0].id;
-  useEffect(() => { setPage(1); }, [activeTab, query, filter]);
-  useEffect(() => { setDetail(null); setEdit(undefined); setAction(""); setPreview(null); setCategories(false); }, [data?.user.role]);
-  const accounting = ["admin", "accountant"].includes(data?.user.role),
-    reviewing = ["admin", "reviewer"].includes(data?.user.role),
-    uid = data?.user.id;
+  const activeTab = views.some((v) => v.id === tab) ? tab : views[0].id;
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, query, filter]);
+  useEffect(() => {
+    setDetail(null);
+    setEdit(undefined);
+    setAction("");
+    setPreview(null);
+    setCategories(false);
+  }, [data?.user.id, data?.user.role]);
+  const uid = data?.user.id;
   const expenses = data?.expenses || [],
     mine = expenses.filter((e: any) => e.applicant_id === uid),
     pendingReview = expenses.filter(
       (e: any) => e.reviewer_id === uid && e.status === "submitted",
     ),
-    pendingPost = expenses.filter((e: any) => e.status === "approved" && e.applicant_id !== uid);
+    pendingPost = expenses.filter(
+      (e: any) => e.status === "approved" && e.applicant_id !== uid,
+    );
   const visible = (
     activeTab === "mine"
       ? mine
@@ -77,12 +85,28 @@ export default function App() {
         : activeTab === "posting"
           ? pendingPost
           : activeTab === "reviewed"
-            ? expenses.filter((e: any) => e.reviewer_id === uid && !["draft", "submitted", "cancelled"].includes(e.status))
-            : expenses.filter((e: any) => !["draft", "cancelled"].includes(e.status))
+            ? expenses.filter(
+                (e: any) =>
+                  e.reviewer_id === uid &&
+                  !["draft", "submitted", "cancelled"].includes(e.status),
+              )
+            : expenses.filter(
+                (e: any) => !["draft", "cancelled"].includes(e.status),
+              )
   ).filter(
     (e: any) =>
-      (!filter || (filter === "transfer" ? e.needs_reassignment : filter === "editable" ? ["draft", "rejected"].includes(e.status) : e.status === filter)) &&
-      (e.title + e.code + e.project_name + (data.users.find((u: any) => u.id === e.applicant_id)?.name || ""))
+      (!filter ||
+        (filter === "transfer"
+          ? e.needs_reassignment
+          : filter === "editable"
+            ? ["draft", "rejected"].includes(e.status)
+            : e.status === filter)) &&
+      (
+        e.title +
+        e.code +
+        e.project_name +
+        (data.users.find((u: any) => u.id === e.applicant_id)?.name || "")
+      )
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
@@ -97,32 +121,102 @@ export default function App() {
   const allowed = detail && data ? expenseActions(data.user, detail) : null;
   const ownEditable = allowed?.edit;
   const role = data?.user.role;
-  const processed = expenses.filter((e: any) => e.reviewer_id === uid && !["draft", "submitted", "cancelled"].includes(e.status));
-  const stats = role === "admin" ? [
-    ["待审核", expenses.filter((e: any) => e.status === "submitted").length, "all", "submitted"],
-    ["待记账", pendingPost.length, "posting", ""],
-    ["已记账金额", "¥ " + totalOf(expenses.filter((e: any) => e.status === "posted")), "ledger", ""],
-    ["审核待移交", expenses.filter((e: any) => e.needs_reassignment).length, "all", "transfer"],
-  ] : role === "reviewer" ? [
-    ["待我审核", pendingReview.length, "review", ""],
-    ["已处理", processed.length, "reviewed", ""],
-    ["已退回", processed.filter((e: any) => e.status === "rejected").length, "reviewed", "rejected"],
-    ["我的报销", mine.length, "mine", ""],
-  ] : role === "accountant" ? [
-    ["待记账", pendingPost.filter((e: any) => e.applicant_id !== uid).length, "posting", ""],
-    ["已记账金额", "¥ " + totalOf(expenses.filter((e: any) => e.status === "posted")), "ledger", ""],
-    ["已冲销", expenses.filter((e: any) => e.status === "reversed").length, "all", "reversed"],
-    ["我的报销", mine.length, "mine", ""],
-  ] : [
-    ["待完善", mine.filter((e: any) => ["draft", "rejected"].includes(e.status)).length, "mine", "editable"],
-    ["待审核", mine.filter((e: any) => e.status === "submitted").length, "mine", "submitted"],
-    ["待记账", mine.filter((e: any) => e.status === "approved").length, "mine", "approved"],
-    ["已记账金额", "¥ " + totalOf(mine.filter((e: any) => e.status === "posted")), "mine", "posted"],
-  ];
+  const processed = expenses.filter(
+    (e: any) =>
+      e.reviewer_id === uid &&
+      !["draft", "submitted", "cancelled"].includes(e.status),
+  );
+  const stats =
+    role === "admin"
+      ? [
+          [
+            "待审核",
+            expenses.filter((e: any) => e.status === "submitted").length,
+            "all",
+            "submitted",
+          ],
+          ["待记账", pendingPost.length, "posting", ""],
+          [
+            "已记账金额",
+            "¥ " + totalOf(expenses.filter((e: any) => e.status === "posted")),
+            "ledger",
+            "",
+          ],
+          [
+            "审核待移交",
+            expenses.filter((e: any) => e.needs_reassignment).length,
+            "all",
+            "transfer",
+          ],
+        ]
+      : role === "reviewer"
+        ? [
+            ["待我审核", pendingReview.length, "review", ""],
+            ["已处理", processed.length, "reviewed", ""],
+            [
+              "已退回",
+              processed.filter((e: any) => e.status === "rejected").length,
+              "reviewed",
+              "rejected",
+            ],
+            ["我的报销", mine.length, "mine", ""],
+          ]
+        : role === "accountant"
+          ? [
+              [
+                "待记账",
+                pendingPost.filter((e: any) => e.applicant_id !== uid).length,
+                "posting",
+                "",
+              ],
+              [
+                "已记账金额",
+                "¥ " +
+                  totalOf(expenses.filter((e: any) => e.status === "posted")),
+                "ledger",
+                "",
+              ],
+              [
+                "已冲销",
+                expenses.filter((e: any) => e.status === "reversed").length,
+                "all",
+                "reversed",
+              ],
+              ["我的报销", mine.length, "mine", ""],
+            ]
+          : [
+              [
+                "待完善",
+                mine.filter((e: any) =>
+                  ["draft", "rejected"].includes(e.status),
+                ).length,
+                "mine",
+                "editable",
+              ],
+              [
+                "待审核",
+                mine.filter((e: any) => e.status === "submitted").length,
+                "mine",
+                "submitted",
+              ],
+              [
+                "待记账",
+                mine.filter((e: any) => e.status === "approved").length,
+                "mine",
+                "approved",
+              ],
+              [
+                "已记账金额",
+                "¥ " + totalOf(mine.filter((e: any) => e.status === "posted")),
+                "mine",
+                "posted",
+              ],
+            ];
   const pageCount = Math.max(1, Math.ceil(visible.length / 20));
   const currentPage = Math.min(page, pageCount);
   const pageItems = visible.slice((currentPage - 1) * 20, currentPage * 20);
-  const actOnDetail = (path: string, body: any = {}, method = "POST") => act(path, body, method, "已保存", { "If-Match": String(detail.revision) });
+  const actOnDetail = (path: string, body: any = {}, method = "POST") =>
+    act(path, body, method, "已保存", { "If-Match": String(detail.revision) });
   return (
     <ModuleFrame
       module="finance"
@@ -145,11 +239,45 @@ export default function App() {
       {data && (
         <>
           <div className="oa-stat-grid">
-            {stats.map(([label, value, target, statusFilter]) => <button key={label} className="oa-stat" onClick={() => { setTab(String(target)); setFilter(String(statusFilter)); setQuery(""); }}>
-              <span>{label}</span><strong style={{ fontSize: typeof value === "string" ? 23 : undefined }}>{value}{typeof value === "number" && <small>笔</small>}</strong>
-            </button>)}
+            {stats.map(([label, value, target, statusFilter]) => (
+              <button
+                key={label}
+                className="oa-stat"
+                onClick={() => {
+                  setTab(String(target));
+                  setFilter(String(statusFilter));
+                  setQuery("");
+                }}
+              >
+                <span>{label}</span>
+                <strong
+                  style={{
+                    fontSize: typeof value === "string" ? 23 : undefined,
+                  }}
+                >
+                  {value}
+                  {typeof value === "number" && <small>笔</small>}
+                </strong>
+              </button>
+            ))}
           </div>
-          <SectionNav label="财务工作导航" items={views.map(v => ({ ...v, ...(v.id === "review" ? { count: pendingReview.length } : v.id === "posting" ? { count: pendingPost.length } : {}) }))} value={activeTab} onChange={v => { setTab(v); setFilter(""); setQuery(""); }} />
+          <SectionNav
+            label="财务工作导航"
+            items={views.map((v) => ({
+              ...v,
+              ...(v.id === "review"
+                ? { count: pendingReview.length }
+                : v.id === "posting"
+                  ? { count: pendingPost.length }
+                  : {}),
+            }))}
+            value={activeTab}
+            onChange={(v) => {
+              setTab(v);
+              setFilter("");
+              setQuery("");
+            }}
+          />
           {error && (
             <div role="alert" className="oa-error">
               {error}
@@ -176,13 +304,23 @@ export default function App() {
                     onChange={(e) => setFilter(e.target.value)}
                   >
                     <option value="">全部状态</option>
-                    {activeTab === "mine" && <option value="editable">草稿与退回</option>}
-                    {role === "admin" && activeTab === "all" && <option value="transfer">审核待移交</option>}
-                    {Object.entries(status).map(([v, [label]]) => (
-                      <option value={v} key={v}>
-                        {label}
-                      </option>
-                    ))}
+                    {activeTab === "mine" && (
+                      <option value="editable">草稿与退回</option>
+                    )}
+                    {role === "admin" && activeTab === "all" && (
+                      <option value="transfer">审核待移交</option>
+                    )}
+                    {Object.entries(status)
+                      .filter(
+                        ([v]) =>
+                          activeTab === "mine" ||
+                          !["draft", "cancelled"].includes(v),
+                      )
+                      .map(([v, [label]]) => (
+                        <option value={v} key={v}>
+                          {label}
+                        </option>
+                      ))}
                   </select>
                 )}
               </div>
@@ -238,7 +376,11 @@ export default function App() {
                                 className="oa-text-link"
                                 onClick={() => void open(e.id)}
                               >
-                                {activeTab === "review" ? "审核" : activeTab === "posting" ? "记账" : "查看"}
+                                {activeTab === "review"
+                                  ? "审核"
+                                  : activeTab === "posting"
+                                    ? "记账"
+                                    : "查看"}
                                 <ArrowUpRight size={13} />
                               </button>
                             </td>
@@ -250,12 +392,54 @@ export default function App() {
                 ) : (
                   <Empty>暂无报销记录</Empty>
                 )}
-                <div className="oa-finance-cards">{pageItems.map((e: any) => <button className="oa-finance-card" key={e.id} onClick={() => void open(e.id)}>
-                  <div><strong>{e.title}</strong><Badge tone={status[e.status][1]}>{status[e.status][0]}</Badge></div>
-                  <small>{e.code}</small>
-                  <div><small>{data.users.find((u: any) => u.id === e.applicant_id)?.name} · {dateLabel(e.updated_at).slice(0, 10)}</small><span className="oa-money">¥ {amount(e.total)}</span></div>
-                </button>)}</div>
-                {visible.length > 0 && <div className="oa-pagination"><span>共 {visible.length} 笔 · {currentPage} / {pageCount} 页</span><Button secondary disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>上一页</Button><Button secondary disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>下一页</Button></div>}
+                <div className="oa-finance-cards">
+                  {pageItems.map((e: any) => (
+                    <button
+                      className="oa-finance-card"
+                      key={e.id}
+                      onClick={() => void open(e.id)}
+                    >
+                      <div>
+                        <strong>{e.title}</strong>
+                        <Badge tone={status[e.status][1]}>
+                          {status[e.status][0]}
+                        </Badge>
+                      </div>
+                      <small>{e.code}</small>
+                      <div>
+                        <small>
+                          {
+                            data.users.find((u: any) => u.id === e.applicant_id)
+                              ?.name
+                          }{" "}
+                          · {dateLabel(e.updated_at).slice(0, 10)}
+                        </small>
+                        <span className="oa-money">¥ {amount(e.total)}</span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                {visible.length > 0 && (
+                  <div className="oa-pagination">
+                    <span>
+                      共 {visible.length} 笔 · {currentPage} / {pageCount} 页
+                    </span>
+                    <Button
+                      secondary
+                      disabled={currentPage === 1}
+                      onClick={() => setPage(currentPage - 1)}
+                    >
+                      上一页
+                    </Button>
+                    <Button
+                      secondary
+                      disabled={currentPage === pageCount}
+                      onClick={() => setPage(currentPage + 1)}
+                    >
+                      下一页
+                    </Button>
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -295,12 +479,53 @@ export default function App() {
               {detail.project_name || "—"}
             </div>
           </div>
-          <div className="oa-workflow" aria-label="报销处理进度">{["申请", "审核", "记账", "完成"].map((label, index) => {
-            const step = ["draft", "rejected", "cancelled"].includes(detail.status) ? 0 : detail.status === "submitted" ? 1 : detail.status === "approved" ? 2 : 3;
-            return <div key={label} className={index < step ? "done" : index === step ? "current" : ""}>{label}</div>;
-          })}</div>
-          {["rejected", "reversed"].includes(detail.status) && <p className="oa-context-note">{[...detail.history].reverse().find((h: any) => h.note)?.note || status[detail.status][0]}</p>}
-          {detail.status === "submitted" && !data.users.some((u: any) => u.id === detail.reviewer_id && u.active && ["admin", "reviewer"].includes(u.role)) && <p className="oa-context-note">当前审核人已无法处理此单，请联系财务管理员移交审核，或撤回后重新选择审核人。</p>}
+          <div className="oa-workflow" aria-label="报销处理进度">
+            {[
+              "申请",
+              "审核",
+              "记账",
+              detail.status === "reversed"
+                ? "已冲销"
+                : detail.status === "cancelled"
+                  ? "已作废"
+                  : "完成",
+            ].map((label, index) => {
+              const step = ["draft", "rejected"].includes(detail.status)
+                ? 0
+                : detail.status === "submitted"
+                  ? 1
+                  : detail.status === "approved"
+                    ? 2
+                    : 3;
+              return (
+                <div
+                  key={label}
+                  className={
+                    index < step ? "done" : index === step ? "current" : ""
+                  }
+                >
+                  {label}
+                </div>
+              );
+            })}
+          </div>
+          {["rejected", "reversed"].includes(detail.status) && (
+            <p className="oa-context-note">
+              {[...detail.history].reverse().find((h: any) => h.note)?.note ||
+                status[detail.status][0]}
+            </p>
+          )}
+          {detail.status === "submitted" &&
+            !data.users.some(
+              (u: any) =>
+                u.id === detail.reviewer_id &&
+                u.active &&
+                ["admin", "reviewer"].includes(u.role),
+            ) && (
+              <p className="oa-context-note">
+                当前审核人已无法处理此单，请联系财务管理员移交审核，或撤回后重新选择审核人。
+              </p>
+            )}
           {detail.description && (
             <p className="oa-prose">{detail.description}</p>
           )}
@@ -435,24 +660,29 @@ export default function App() {
                 <Button onClick={() => setAction("submit")}>提交审核</Button>
               </>
             )}
-            {detail.status === "submitted" && detail.applicant_id === uid && (
+            {allowed?.withdraw && (
               <Button secondary onClick={() => setAction("withdraw")}>
                 撤回申请
               </Button>
             )}
-            {detail.status === "submitted" &&
-              reviewing &&
-              detail.reviewer_id === uid &&
-              detail.applicant_id !== uid && (
-                <>
-                  <Button secondary danger onClick={() => setAction("reject")}>
-                    退回修改
-                  </Button>
-                  <Button onClick={() => setAction("approve")}>审核通过</Button>
-                </>
-              )}
-            {allowed?.reassign && <Button secondary onClick={() => setAction("reassign")}>移交审核</Button>}
-            {allowed?.return && <Button secondary danger onClick={() => setAction("return")}>退回修改</Button>}
+            {allowed?.review && (
+              <>
+                <Button secondary danger onClick={() => setAction("reject")}>
+                  退回修改
+                </Button>
+                <Button onClick={() => setAction("approve")}>审核通过</Button>
+              </>
+            )}
+            {allowed?.reassign && (
+              <Button secondary onClick={() => setAction("reassign")}>
+                移交审核
+              </Button>
+            )}
+            {allowed?.return && (
+              <Button secondary danger onClick={() => setAction("return")}>
+                退回修改
+              </Button>
+            )}
             {allowed?.post && (
               <Button onClick={() => setAction("post")}>财务记账</Button>
             )}
@@ -503,8 +733,15 @@ export default function App() {
                     f.get("note") || "",
                   ),
                 });
-              else if (action === "return") await actOnDetail("/expenses/" + detail.id + "/return", { reason: f.get("note") });
-              else if (action === "reassign") await actOnDetail("/expenses/" + detail.id + "/reassign", { reviewer_id: f.get("reviewer"), reason: f.get("note") });
+              else if (action === "return")
+                await actOnDetail("/expenses/" + detail.id + "/return", {
+                  reason: f.get("note"),
+                });
+              else if (action === "reassign")
+                await actOnDetail("/expenses/" + detail.id + "/reassign", {
+                  reviewer_id: f.get("reviewer"),
+                  reason: f.get("note"),
+                });
               else await actOnDetail("/expenses/" + detail.id + "/" + action);
               setAction("");
               await open(detail.id);
@@ -527,21 +764,53 @@ export default function App() {
                 />
               </Field>
             )}
-            {action === "reassign" && <Field label="新审核人"><select name="reviewer" required defaultValue=""><option value="">请选择审核人</option>{data.users.filter((u: any) => u.active && ["admin", "reviewer"].includes(u.role) && u.id !== detail.applicant_id && u.id !== detail.reviewer_id).map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>}
-            {["approve", "reject", "post", "reverse", "return", "reassign"].includes(action) && (
+            {action === "reassign" && (
+              <Field label="新审核人">
+                <select name="reviewer" required defaultValue="">
+                  <option value="">请选择审核人</option>
+                  {data.users
+                    .filter(
+                      (u: any) =>
+                        u.active &&
+                        ["admin", "reviewer"].includes(u.role) &&
+                        u.id !== detail.applicant_id &&
+                        u.id !== detail.reviewer_id,
+                    )
+                    .map((u: any) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+            )}
+            {[
+              "approve",
+              "reject",
+              "post",
+              "reverse",
+              "return",
+              "reassign",
+            ].includes(action) && (
               <Field
                 label={
                   ["reject", "return"].includes(action)
                     ? "退回原因"
-                    : action === "reassign" ? "移交原因"
-                    : action === "reverse"
-                      ? "冲销原因"
-                      : "处理意见"
+                    : action === "reassign"
+                      ? "移交原因"
+                      : action === "reverse"
+                        ? "冲销原因"
+                        : "处理意见"
                 }
               >
                 <textarea
                   name="note"
-                  required={["reject", "reverse", "return", "reassign"].includes(action)}
+                  required={[
+                    "reject",
+                    "reverse",
+                    "return",
+                    "reassign",
+                  ].includes(action)}
                   maxLength={1000}
                 />
               </Field>
@@ -846,6 +1115,7 @@ function Ledger({
   useEffect(() => {
     let valid = true;
     setError("");
+    setLedger(null);
     void api("finance", "/ledger?" + query)
       .then((d) => {
         if (valid) setLedger(d);
@@ -856,7 +1126,7 @@ function Ledger({
     return () => {
       valid = false;
     };
-  }, [query]);
+  }, [query, data.expenses]);
   return (
     <>
       <div className="oa-toolbar">

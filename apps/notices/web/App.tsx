@@ -35,7 +35,12 @@ export default function App() {
     [edit, setEdit] = useState<any>(undefined),
     [error, setError] = useState(""),
     [confirm, setConfirm] = useState("");
-  useEffect(() => { setTab("all"); setDetail(null); setEdit(undefined); setConfirm(""); }, [data?.user.role]);
+  useEffect(() => {
+    setTab("all");
+    setDetail(null);
+    setEdit(undefined);
+    setConfirm("");
+  }, [data?.user.id, data?.user.role]);
   const publisher = ["admin", "publisher"].includes(data?.user.role);
   const open = async (id: string) => {
     setError("");
@@ -82,11 +87,22 @@ export default function App() {
     >
       {data && (
         <>
-          <SectionNav label="公告导航" value={tab} onChange={setTab} items={[
-            { id: "all", label: "全部公告" },
-            { id: "unread", label: "未读公告", count: data.notices.filter((n: any) => n.status === "published" && !n.read_at).length },
-            ...(publisher ? [{ id: "manage", label: "发布管理" }] : []),
-          ]} />
+          <SectionNav
+            label="公告导航"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { id: "all", label: "全部公告" },
+              {
+                id: "unread",
+                label: "未读公告",
+                count: data.notices.filter(
+                  (n: any) => n.status === "published" && !n.read_at,
+                ).length,
+              },
+              ...(publisher ? [{ id: "manage", label: "发布管理" }] : []),
+            ]}
+          />
           <div className="oa-toolbar">
             <div className="oa-search">
               <Search size={16} />

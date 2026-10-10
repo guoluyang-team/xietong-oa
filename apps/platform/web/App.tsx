@@ -63,6 +63,7 @@ export default function App() {
       setError(null);
     } catch (e) {
       setError(e);
+      if ([401, 403].includes((e as any).status)) setData(null);
     } finally {
       setLoading(false);
     }
@@ -70,9 +71,14 @@ export default function App() {
   useEffect(() => {
     void refresh();
     const focus = () => void refresh();
-    const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 30000);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 30000);
     window.addEventListener("focus", focus);
-    return () => { clearInterval(timer); window.removeEventListener("focus", focus); };
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", focus);
+    };
   }, [refresh]);
   useEffect(() => {
     if (!toast) return;
@@ -102,7 +108,13 @@ export default function App() {
     );
   return (
     <AppShell user={data.user} platform={data} notice={toast}>
-      {page === "users" && data.user.role === "admin" ? <AdminUsers toast={setToast} /> : page === "profile" ? <Profile user={data.user} refresh={refresh} toast={setToast} /> : <Home data={data} />}
+      {page === "users" && data.user.role === "admin" ? (
+        <AdminUsers toast={setToast} />
+      ) : page === "profile" ? (
+        <Profile user={data.user} refresh={refresh} toast={setToast} />
+      ) : (
+        <Home data={data} />
+      )}
     </AppShell>
   );
 }

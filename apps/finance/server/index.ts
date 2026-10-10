@@ -38,7 +38,12 @@ app.get("/health", async (_req, res) => {
   res.json({ ok: true, module: "finance", api_version: 1 });
 });
 app.use(base, authenticate("finance"));
-async function access(eid: string, db?: DB, lock = false, expected?: string) {
+async function access(
+  eid: string,
+  db?: DB,
+  lock: false | "read" | "write" = false,
+  expected?: string,
+) {
   const e = await one(
     "SELECT * FROM expenses WHERE id=?" + (lock ? " FOR UPDATE" : ""),
     [eid],
@@ -46,11 +51,24 @@ async function access(eid: string, db?: DB, lock = false, expected?: string) {
   );
   assert(e, "报销单不存在", 404);
   assert(canReadExpense(identity(), e), "无权访问此报销单", 403);
-  const latest = await one("SELECT sequence FROM expense_history WHERE expense_id=? ORDER BY sequence DESC LIMIT 1" + (lock ? " FOR UPDATE" : ""), [eid], db);
+  const latest = await one(
+    "SELECT sequence FROM expense_history WHERE expense_id=? ORDER BY sequence DESC LIMIT 1" +
+      (lock ? " FOR UPDATE" : ""),
+    [eid],
+    db,
+  );
   e.revision = latest?.sequence || 0;
-  if (lock) {
-    assert(expected !== undefined && /^\d+$/.test(expected), "请先刷新报销单后再操作", 428);
-    assert(String(e.revision) === expected, "报销单已被更新，请重新打开后再操作", 409);
+  if (lock === "write") {
+    assert(
+      expected !== undefined && /^\d+$/.test(expected),
+      "请先刷新报销单后再操作",
+      428,
+    );
+    assert(
+      String(e.revision) === expected,
+      "报销单已被更新，请重新打开后再操作",
+      409,
+    );
   }
   return e;
 }
@@ -187,13 +205,25 @@ app.get(base + "/bootstrap", async (_req, res) => {
         ? " WHERE applicant_id=? OR status NOT IN ('draft','cancelled')"
         : " WHERE applicant_id=? OR (reviewer_id=? AND ? IN ('admin','reviewer') AND status NOT IN ('draft','cancelled'))") +
       " ORDER BY updated_at DESC",
-    accountant() ? [identity().id] : [identity().id, identity().id, identity().role],
+    accountant()
+      ? [identity().id]
+      : [identity().id, identity().id, identity().role],
   );
   res.json({
     user: identity(),
     users: directory(),
     categories: await rows("SELECT * FROM categories ORDER BY name"),
-    expenses: expenses.map(e => ({ ...e, needs_reassignment: e.status === "submitted" && !directory().some(u => u.id === e.reviewer_id && u.active && ["admin", "reviewer"].includes(u.role)) })),
+    expenses: expenses.map((e) => ({
+      ...e,
+      needs_reassignment:
+        e.status === "submitted" &&
+        !directory().some(
+          (u) =>
+            u.id === e.reviewer_id &&
+            u.active &&
+            ["admin", "reviewer"].includes(u.role),
+        ),
+    })),
   });
 });
 app.post(base + "/categories", async (req, res) => {
@@ -252,26 +282,34 @@ app.post(base + "/expenses", async (req, res) => {
   res.status(201).json({ id: eid, revision });
 });
 app.get(base + "/expenses/:id", async (req, res) => {
-  const e = await access(req.params.id as string);
-  res.json({
-    ...e,
-    items: await rows(
-      "SELECT * FROM expense_items WHERE expense_id=? ORDER BY position",
-      [e.id],
-    ),
-    receipts: await rows(
-      "SELECT id,name,mime_type,size,created_at FROM receipts WHERE expense_id=?",
-      [e.id],
-    ),
-    history: await rows(
-      "SELECT id,actor_id,action,note,created_at FROM expense_history WHERE expense_id=? ORDER BY created_at,sequence",
-      [e.id],
-    ),
-    ledger: await rows(
-      "SELECT * FROM ledger WHERE expense_id=? ORDER BY created_at",
-      [e.id],
-    ),
+  // Keep the fields, attachments, history and revision on the same committed version.
+  const detail = await transaction(async (db) => {
+    const e = await access(req.params.id as string, db, "read");
+    return {
+      ...e,
+      items: await rows(
+        "SELECT * FROM expense_items WHERE expense_id=? ORDER BY position",
+        [e.id],
+        db,
+      ),
+      receipts: await rows(
+        "SELECT id,name,mime_type,size,created_at FROM receipts WHERE expense_id=?",
+        [e.id],
+        db,
+      ),
+      history: await rows(
+        "SELECT id,actor_id,action,note,created_at FROM expense_history WHERE expense_id=? ORDER BY sequence",
+        [e.id],
+        db,
+      ),
+      ledger: await rows(
+        "SELECT * FROM ledger WHERE expense_id=? ORDER BY created_at",
+        [e.id],
+        db,
+      ),
+    };
   });
+  res.json(detail);
 });
 app.patch(base + "/expenses/:id", async (req, res) => {
   const data = expenseSchema.parse(req.body),
@@ -287,7 +325,12 @@ app.patch(base + "/expenses/:id", async (req, res) => {
         }
       : await projectReference(data.project_id, req.headers.cookie || "");
   const revision = await transaction(async (db) => {
-    const e = await access(req.params.id as string, db, true, req.get("If-Match"));
+    const e = await access(
+      req.params.id as string,
+      db,
+      "write",
+      req.get("If-Match"),
+    );
     editable(e);
     await run(
       "UPDATE expenses SET title=?,description=?,reviewer_id=?,project_id=?,project_name=?,project_code=? WHERE id=?",
@@ -309,7 +352,12 @@ app.patch(base + "/expenses/:id", async (req, res) => {
 });
 app.post(base + "/expenses/:id/submit", async (req, res) => {
   const revision = await transaction(async (db) => {
-    const e = await access(req.params.id as string, db, true, req.get("If-Match"));
+    const e = await access(
+      req.params.id as string,
+      db,
+      "write",
+      req.get("If-Match"),
+    );
     editable(e);
     checkReviewer(e.reviewer_id, e.applicant_id);
     const receipts = await rows(
@@ -329,13 +377,19 @@ app.post(base + "/expenses/:id/submit", async (req, res) => {
       [e.id],
       db,
     );
-    return (await history(db, e.id, "提交审核", "", { ...e, items, receipts })).insertId;
+    return (await history(db, e.id, "提交审核", "", { ...e, items, receipts }))
+      .insertId;
   });
   res.json({ ok: true, revision });
 });
 app.post(base + "/expenses/:id/withdraw", async (req, res) => {
   const revision = await transaction(async (db) => {
-    const e = await access(req.params.id as string, db, true, req.get("If-Match"));
+    const e = await access(
+      req.params.id as string,
+      db,
+      "write",
+      req.get("If-Match"),
+    );
     assert(e.applicant_id === identity().id, "只有申请人可撤回", 403);
     assert(e.status === "submitted", "只有待审核的报销可以撤回", 409);
     await run(
@@ -357,7 +411,12 @@ app.post(base + "/expenses/:id/review", async (req, res) => {
     .parse(req.body);
   assert(data.approve || data.note, "请填写退回原因");
   const revision = await transaction(async (db) => {
-    const e = await access(req.params.id as string, db, true, req.get("If-Match"));
+    const e = await access(
+      req.params.id as string,
+      db,
+      "write",
+      req.get("If-Match"),
+    );
     assert(
       reviewer() &&
         e.reviewer_id === identity().id &&
@@ -371,13 +430,20 @@ app.post(base + "/expenses/:id/review", async (req, res) => {
       [data.approve ? "approved" : "rejected", e.id],
       db,
     );
-    return (await history(db, e.id, data.approve ? "审核通过" : "退回修改", data.note)).insertId;
+    return (
+      await history(db, e.id, data.approve ? "审核通过" : "退回修改", data.note)
+    ).insertId;
   });
   res.json({ ok: true, revision });
 });
 app.post(base + "/expenses/:id/cancel", async (req, res) => {
   const revision = await transaction(async (db) => {
-    const e = await access(req.params.id as string, db, true, req.get("If-Match"));
+    const e = await access(
+      req.params.id as string,
+      db,
+      "write",
+      req.get("If-Match"),
+    );
     editable(e);
     await run("UPDATE expenses SET status='cancelled' WHERE id=?", [e.id], db);
     return (await history(db, e.id, "作废草稿")).insertId;
@@ -395,7 +461,12 @@ app.post(base + "/expenses/:id/post", async (req, res) => {
     .parse(req.body);
   assert(data.posting_date <= localDay(), "记账日期不能晚于今天");
   const revision = await transaction(async (db) => {
-    const e = await access(req.params.id as string, db, true, req.get("If-Match"));
+    const e = await access(
+      req.params.id as string,
+      db,
+      "write",
+      req.get("If-Match"),
+    );
     assert(e.applicant_id !== identity().id, "不能为自己的报销单记账", 403);
     assert(e.status === "approved", "只有审核通过的报销单可以记账", 409);
     await run(
@@ -416,7 +487,12 @@ app.post(base + "/expenses/:id/reverse", async (req, res) => {
     .parse(req.body);
   assert(data.posting_date <= localDay(), "冲销日期不能晚于今天");
   const revision = await transaction(async (db) => {
-    const e = await access(req.params.id as string, db, true, req.get("If-Match"));
+    const e = await access(
+      req.params.id as string,
+      db,
+      "write",
+      req.get("If-Match"),
+    );
     assert(e.applicant_id !== identity().id, "不能冲销自己的报销单", 403);
     assert(e.status === "posted", "只有已记账的报销可以冲销", 409);
     const original = await one(
@@ -448,27 +524,70 @@ app.post(base + "/expenses/:id/reverse", async (req, res) => {
 });
 app.post(base + "/expenses/:id/return", async (req, res) => {
   assert(accountant(), "没有财务处理权限", 403);
-  const data = z.object({ reason: textField(1000) }).strict().parse(req.body);
-  const revision = await transaction(async db => {
-    const e = await access(req.params.id as string, db, true, req.get("If-Match"));
-    assert(expenseActions(identity(), e).return, "仅可退回他人待记账的报销单", 409);
-    await run("UPDATE expenses SET status='rejected',reviewed_at=NULL WHERE id=?", [e.id], db);
+  const data = z
+    .object({ reason: textField(1000) })
+    .strict()
+    .parse(req.body);
+  const revision = await transaction(async (db) => {
+    const e = await access(
+      req.params.id as string,
+      db,
+      "write",
+      req.get("If-Match"),
+    );
+    assert(
+      expenseActions(identity(), e).return,
+      "仅可退回他人待记账的报销单",
+      409,
+    );
+    await run(
+      "UPDATE expenses SET status='rejected',reviewed_at=NULL WHERE id=?",
+      [e.id],
+      db,
+    );
     return (await history(db, e.id, "财务退回修改", data.reason)).insertId;
   });
   res.json({ ok: true, revision });
 });
 app.post(base + "/expenses/:id/reassign", async (req, res) => {
   assert(identity().role === "admin", "仅财务管理员可移交审核", 403);
-  const data = z.object({ reviewer_id: z.uuid(), reason: textField(1000) }).strict().parse(req.body);
-  const revision = await transaction(async db => {
-    const e = await access(req.params.id as string, db, true, req.get("If-Match"));
-    assert(expenseActions(identity(), e).reassign, "仅可移交他人待审核的报销单", 409);
+  const data = z
+    .object({ reviewer_id: z.uuid(), reason: textField(1000) })
+    .strict()
+    .parse(req.body);
+  const revision = await transaction(async (db) => {
+    const e = await access(
+      req.params.id as string,
+      db,
+      "write",
+      req.get("If-Match"),
+    );
+    assert(
+      expenseActions(identity(), e).reassign,
+      "仅可移交他人待审核的报销单",
+      409,
+    );
     checkReviewer(data.reviewer_id, e.applicant_id);
     assert(data.reviewer_id !== e.reviewer_id, "请选择另一位审核人");
-    await run("UPDATE expenses SET reviewer_id=? WHERE id=?", [data.reviewer_id, e.id], db);
-    const before = directory().find(u => u.id === e.reviewer_id)?.name || e.reviewer_id;
-    const after = directory().find(u => u.id === data.reviewer_id)?.name || data.reviewer_id;
-    return (await history(db, e.id, "移交审核", before + " → " + after + "；" + data.reason, { from: e.reviewer_id, to: data.reviewer_id })).insertId;
+    await run(
+      "UPDATE expenses SET reviewer_id=? WHERE id=?",
+      [data.reviewer_id, e.id],
+      db,
+    );
+    const before =
+      directory().find((u) => u.id === e.reviewer_id)?.name || e.reviewer_id;
+    const after =
+      directory().find((u) => u.id === data.reviewer_id)?.name ||
+      data.reviewer_id;
+    return (
+      await history(
+        db,
+        e.id,
+        "移交审核",
+        before + " → " + after + "；" + data.reason,
+        { from: e.reviewer_id, to: data.reviewer_id },
+      )
+    ).insertId;
   });
   res.json({ ok: true, revision });
 });
@@ -484,7 +603,12 @@ app.post(
     let revision = 0;
     try {
       revision = await transaction(async (db) => {
-        const e = await access(req.params.id as string, db, true, req.get("If-Match"));
+        const e = await access(
+          req.params.id as string,
+          db,
+          "write",
+          req.get("If-Match"),
+        );
         editable(e);
         const count = await one(
           "SELECT COUNT(*) AS n FROM receipts WHERE expense_id=?",
@@ -524,7 +648,7 @@ app.delete(base + "/receipts/:id", async (req, res) => {
       db,
     );
     assert(r, "凭证不存在", 404);
-    const e = await access(r.expense_id, db, true, req.get("If-Match"));
+    const e = await access(r.expense_id, db, "write", req.get("If-Match"));
     editable(e);
     await run("DELETE FROM receipts WHERE id=?", [r.id], db);
     return (await history(db, e.id, "移除凭证", r.name)).insertId;

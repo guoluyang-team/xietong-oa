@@ -64,15 +64,24 @@ export function WorkspaceProvider({
     [],
   );
   const refresh = useCallback(async () => {
+    const sequence = ++refreshSequence.current;
     try {
-      const sequence = ++refreshSequence.current;
       const next = await api<Workspace>("/workspace");
-      if (sequence === refreshSequence.current) { setData(next); setAccessError(null); }
+      if (sequence === refreshSequence.current) {
+        setData(next);
+        setAccessError(null);
+      }
     } catch (e) {
-      if ([401, 403].includes((e as any).status)) { setAccessError(e); setModals([]); }
-      else throw e;
+      if (sequence !== refreshSequence.current) return;
+      if ([401, 403].includes((e as any).status)) {
+        setAccessError(e);
+        setModals([]);
+      } else throw e;
     }
   }, [onLogout]);
+  useEffect(() => {
+    setModals([]);
+  }, [data.user.id, data.user.role]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(null), 4500);
@@ -142,7 +151,10 @@ export function WorkspaceProvider({
     >
       {children}
       {notice && (
-        <div className={"toast " + (notice.error ? "error" : "")} role="status">
+        <div
+          className={"oa-toast " + (notice.error ? "oa-toast-error" : "")}
+          role="status"
+        >
           <span>{notice.error ? "!" : "✓"}</span>
           {notice.text}
         </div>
