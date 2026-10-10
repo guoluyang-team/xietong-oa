@@ -43,6 +43,7 @@ import {
 } from "../../../packages/web/api";
 import "../../../packages/web/styles.css";
 import "./styles.css";
+import { ReceiptPicker } from "./ReceiptPicker";
 const status = Object.fromEntries(
   Object.entries(expenseStates).map(([k, v]) => [k, [v.label, v.tone]]),
 );
@@ -641,40 +642,14 @@ export default function App() {
                       <p className="oa-muted">尚未添加凭证</p>
                     )}
                     {(allowed?.edit || allowed?.supplement) && (
-                      <Form
-                        submit={
-                          allowed.supplement ? "上传补充凭证" : "上传凭证"
-                        }
-                        onSubmit={async (f) => {
-                          let revision = detail.revision;
-                          try {
-                            for (const file of f.getAll("receipts") as File[]) {
-                              if (!file.size) continue;
-                              const body = new FormData();
-                              body.set("file", file);
-                              const result = await act(
-                                `/expenses/${detail.id}/items/${item.id}/receipts`,
-                                body,
-                                "POST",
-                                "凭证已上传",
-                                { "If-Match": String(revision) },
-                              );
-                              revision = result.revision;
-                            }
-                          } finally {
-                            await open(detail.id);
-                          }
-                        }}
-                      >
-                        <Field label={`第${index + 1}项费用凭证`}>
-                          <input
-                            type="file"
-                            name="receipts"
-                            multiple
-                            required
-                          />
-                        </Field>
-                      </Form>
+                      <ReceiptUpload
+                        expense={detail}
+                        item={item}
+                        index={index}
+                        supplement={allowed.supplement}
+                        act={act}
+                        refresh={() => open(detail.id)}
+                      />
                     )}
                   </div>
                 </section>
@@ -1026,6 +1001,55 @@ function totalOf(items: any[], field = "total") {
   const sum = items.reduce((s, i) => s + cents(String(i[field])), 0n);
   return amount(String(sum / 100n) + "." + String(sum % 100n).padStart(2, "0"));
 }
+function ReceiptUpload({
+  expense,
+  item,
+  index,
+  supplement,
+  act,
+  refresh,
+}: {
+  expense: any;
+  item: any;
+  index: number;
+  supplement: boolean;
+  act: ReturnType<typeof useModule>["act"];
+  refresh: () => Promise<void>;
+}) {
+  const [files, setFiles] = useState<File[]>([]);
+  return (
+    <Form
+      submit={supplement ? "上传补充凭证" : "上传凭证"}
+      onSubmit={async () => {
+        if (!files.length) throw new Error("请先添加凭证文件");
+        let revision = expense.revision;
+        try {
+          for (const file of files) {
+            const body = new FormData();
+            body.set("file", file);
+            const result = await act(
+              `/expenses/${expense.id}/items/${item.id}/receipts`,
+              body,
+              "POST",
+              "凭证已上传",
+              { "If-Match": String(revision) },
+            );
+            revision = result.revision;
+            setFiles((pending) => pending.filter((f) => f !== file));
+          }
+        } finally {
+          await refresh();
+        }
+      }}
+    >
+      <ReceiptPicker
+        label={`第${index + 1}项费用凭证`}
+        files={files}
+        onChange={setFiles}
+      />
+    </Form>
+  );
+}
 function ExpenseEditor({
   state,
   expense,
@@ -1045,17 +1069,24 @@ function ExpenseEditor({
     expense_date: today(),
     description: "",
     amount: "",
+    files: [] as File[],
   });
   const [items, setItems] = useState<any[]>(
     () =>
-      expense?.items.map((i: any) => ({ ...i, clientKey: i.id })) || [blank()],
+      expense?.items.map((i: any) => ({
+        ...i,
+        clientKey: i.id,
+        files: [],
+      })) || [blank()],
   );
   const [project, setProject] = useState(expense?.project_id || ""),
     [projects, setProjects] = useState<any[]>([]),
     [projectError, setProjectError] = useState("");
   const [draftId, setDraftId] = useState(expense?.id || ""),
     [draftRevision, setDraftRevision] = useState(expense?.revision);
-  const [uploadedFiles] = useState(() => new Set<string>());
+  const [savedReceipts, setSavedReceipts] = useState<any[]>(
+    expense?.receipts || [],
+  );
   useEffect(() => {
     void api("project", "/references")
       .then(setProjects)
@@ -1064,7 +1095,7 @@ function ExpenseEditor({
           setProjectError("项目列表暂时不可用，可以先保存不关联项目的报销。");
       });
   }, []);
-  const update = (index: number, key: string, value: string) =>
+  const update = (index: number, key: string, value: string | File[]) =>
     setItems((old) =>
       old.map((item, i) => (i === index ? { ...item, [key]: value } : item)),
     );
@@ -1105,11 +1136,7 @@ function ExpenseEditor({
           for (let index = 0; index < items.length; index++) {
             const item = items[index],
               itemId = result.items[index].id;
-            for (const file of f.getAll(
-              "receipts-" + item.clientKey,
-            ) as File[]) {
-              const key = `${itemId}:${file.name}:${file.size}:${file.lastModified}`;
-              if (!file.size || uploadedFiles.has(key)) continue;
+            for (const file of item.files as File[]) {
               const body = new FormData();
               body.set("file", file);
               const uploaded = await act(
@@ -1121,7 +1148,20 @@ function ExpenseEditor({
               );
               revision = uploaded.revision;
               setDraftRevision(revision);
-              uploadedFiles.add(key);
+              setSavedReceipts((old) => [
+                ...old,
+                { id: uploaded.id, expense_item_id: itemId, name: file.name },
+              ]);
+              setItems((old) =>
+                old.map((current) =>
+                  current.clientKey === item.clientKey
+                    ? {
+                        ...current,
+                        files: current.files.filter((f: File) => f !== file),
+                      }
+                    : current,
+                ),
+              );
             }
           }
           await saved(eid);
@@ -1156,10 +1196,9 @@ function ExpenseEditor({
         <h3 className="oa-section-title">费用明细</h3>
         <div className="finance-line-list">
           {items.map((item, index) => {
-            const receipts =
-              expense?.receipts.filter(
-                (r: any) => r.expense_item_id === item.id,
-              ) || [];
+            const receipts = savedReceipts.filter(
+              (r: any) => r.expense_item_id === item.id,
+            );
             return (
               <section
                 className="finance-line-card"
@@ -1241,18 +1280,20 @@ function ExpenseEditor({
                   />
                 </Field>
                 <div className="finance-line-receipts">
-                  <Field label={`第${index + 1}项费用凭证`}>
-                    <input
-                      name={"receipts-" + item.clientKey}
-                      type="file"
-                      multiple
-                    />
-                  </Field>
+                  <h4>
+                    <Paperclip size={15} />
+                    费用凭证
+                  </h4>
                   {receipts.map((r: any) => (
                     <p key={r.id} className="oa-muted">
                       <Paperclip size={13} /> {r.name}
                     </p>
                   ))}
+                  <ReceiptPicker
+                    label={`第${index + 1}项费用凭证`}
+                    files={item.files}
+                    onChange={(files) => update(index, "files", files)}
+                  />
                 </div>
               </section>
             );
