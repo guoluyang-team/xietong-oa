@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">协同办公系统</string>
+    <string name="title_activity_main">协同办公系统</string>
+    <string name="package_name">cn.projectflow.workspace</string>
+    <string name="custom_url_scheme">cn.projectflow.workspace</string>
+</resources>
