@@ -42,11 +42,6 @@
   border-color: #a6cfbf;
   box-shadow: 0 4px 18px #173e2910;
 }
-.finance-scope {
-  margin-left: auto;
-  font-size: 11px;
-  color: #7d899a;
-}
 .finance-title {
   font-weight: 600 !important;
   color: #26374b !important;
@@ -162,10 +157,6 @@
   .finance-intro-icon {
     width: 40px;
     height: 40px;
-  }
-  .finance-scope {
-    width: 100%;
-    margin: 0;
   }
   .finance-detail-heading h2 {
     font-size: 19px;

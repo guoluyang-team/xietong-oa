@@ -370,13 +370,6 @@ export default function App() {
                       ))}
                   </select>
                 )}
-                <span className="finance-scope">
-                  {activeTab === "mine"
-                    ? "仅本人申请 · 包含全部状态"
-                    : role === "admin"
-                      ? "公司范围 · 不包含草稿"
-                      : "公司范围 · 不包含草稿和待审核"}
-                </span>
               </div>
               <div className="oa-panel">
                 {!!visible.length && (
