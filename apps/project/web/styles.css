@@ -5,10 +5,13 @@
   white-space: nowrap;
 }
 :where(.project-content, .project-dialog) th {
-  font-size: 13px;
-  font-weight: 500;
-  color: #667085;
-  background: #f9fafb;
+  font-size: 14px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-muted);
   padding: 13px 20px;
   border-top: 1px solid #edf0f5;
   border-bottom: 1px solid #edf0f5;
@@ -16,7 +19,7 @@
 :where(.project-content, .project-dialog) td {
   padding: 17px 20px;
   border-bottom: 1px solid #edf0f5;
-  font-size: 13px;
+  font-size: 14px;
   color: #344054;
 }
 :where(.project-content, .project-dialog) tr:last-child td {
@@ -32,7 +35,7 @@
   color: var(--muted);
 }
 :where(.project-content, .project-dialog) .small {
-  font-size: 13px;
+  font-size: 14px;
 }
 :where(.project-content, .project-dialog) .pre-wrap {
   white-space: pre-wrap;
@@ -68,7 +71,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--accent);
   border: 0;
   background: none;
@@ -87,7 +90,7 @@
 }
 :where(.project-content, .project-dialog) .table-sub {
   display: block;
-  color: #667085;
+  color: var(--muted);
   font-size: 12px;
   margin-top: 5px;
 }
@@ -99,13 +102,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 31px;
-  height: 31px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
   flex-shrink: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: transparent;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .icon-btn:hover {
   background: #f8fafc;
@@ -116,13 +121,6 @@
   align-items: center;
   padding-left: 0;
   gap: 4px;
-}
-:where(.project-content, .project-dialog) .avatar-group .avatar {
-  margin-left: 0;
-  border: 1px solid #ffffff;
-}
-:where(.project-content, .project-dialog) .avatar-group .avatar:first-child {
-  margin-left: 0;
 }
 :where(.project-content, .project-dialog) .person {
   display: flex;
@@ -136,7 +134,7 @@
   justify-content: center;
   font-family: inherit;
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
   background: #edf1f6;
   padding: 2px 6px;
   border-radius: 4px;
@@ -175,13 +173,15 @@
 :where(.project-content, .project-dialog) .table-scroll {
   overflow: auto;
   max-width: 100%;
+  max-height: calc(100dvh - 420px);
+  scrollbar-width: thin;
 }
 :where(.project-content, .project-dialog) .today-label {
   display: flex;
   align-items: center;
   gap: 7px;
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
   margin-right: 5px;
 }
 :where(.project-content, .project-dialog) .stats-grid {
@@ -202,8 +202,8 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  color: #667085;
-  font-size: 13px;
+  color: var(--muted);
+  font-size: 14px;
 }
 :where(.project-content, .project-dialog) .stat-icon {
   width: 32px;
@@ -221,7 +221,7 @@
 }
 :where(.project-content, .project-dialog) .stat-icon.amber {
   background: #fffaeb;
-  color: #b7791f;
+  color: var(--warning);
 }
 :where(.project-content, .project-dialog) .stat-icon.red {
   background: #fef3f2;
@@ -243,8 +243,8 @@
   justify-content: space-between;
   align-items: center;
   gap: 5px;
-  color: #667085;
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 12px;
   border-top: 1px solid #f0f2f6;
   padding-top: 10px;
 }
@@ -282,7 +282,7 @@
   padding: 19px 21px;
 }
 :where(.project-content, .project-dialog) .panel-title h2 {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -338,14 +338,14 @@
 :where(.project-content, .project-dialog) .project-icon svg {
   stroke-width: 1.5;
 }
-:where(.project-content, .project-dialog) .project-card-top > .badge {
+:where(.project-content, .project-dialog) .project-card-top > .oa-badge {
   margin-left: auto;
 }
 :where(.project-content, .project-dialog) .card-arrow {
   position: absolute;
   right: 18px;
   top: 75px;
-  color: #667085;
+  color: var(--muted);
   opacity: 0;
   transition: opacity 0.2s;
 }
@@ -353,8 +353,8 @@
   opacity: 1;
 }
 :where(.project-content, .project-dialog) .project-type {
-  font-size: 11px;
-  color: #7e8a9d;
+  font-size: 12px;
+  color: var(--subtle);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -376,7 +376,7 @@
 :where(.project-content, .project-dialog) .project-description {
   font-size: 12px;
   line-height: 1.8;
-  color: #667085;
+  color: var(--muted);
   margin-top: 6px;
   height: 43px;
   overflow: hidden;
@@ -390,16 +390,16 @@
   align-items: center;
   margin-top: 18px;
   margin-bottom: 8px;
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .progress-label strong {
-  color: #667085;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 500;
 }
 :where(.project-content, .project-dialog) .progress-label small {
-  font-size: 10px;
+  font-size: 12px;
   margin-left: 2px;
 }
 :where(.project-content, .project-dialog) .project-card > .progress {
@@ -421,18 +421,10 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   white-space: nowrap;
   margin-left: auto;
-}
-:where(.project-content, .project-dialog)
-  .project-card-footer
-  .avatar-group
-  .avatar {
-  width: 22px !important;
-  height: 22px !important;
-  font-size: 9px !important;
 }
 :where(.project-content, .project-dialog) .task-panel .panel-title {
   padding-bottom: 8px;
@@ -444,6 +436,7 @@
   border-bottom: 1px solid var(--border);
   margin-bottom: 24px;
   overflow-x: auto;
+  overflow-y: hidden;
   white-space: nowrap;
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
@@ -455,10 +448,10 @@
   background: none;
   border: 0;
   border-bottom: 2px solid transparent;
-  color: #667085;
-  font-size: 13px;
+  color: var(--muted);
+  font-size: 14px;
   padding: 15px 1px;
-  margin-bottom: -1px;
+  margin-bottom: 0;
   white-space: nowrap;
 }
 :where(.project-content, .project-dialog) .tab-row > button.active {
@@ -468,8 +461,8 @@
 }
 :where(.project-content, .project-dialog) .tab-row > button > span {
   background: #eef2f6;
-  color: #667085;
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 12px;
   padding: 2px 5px;
   border-radius: 3px;
   line-height: 1;
@@ -489,7 +482,7 @@
   padding: 11px 20px;
 }
 :where(.project-content, .project-dialog) .task-table td {
-  font-size: 13px;
+  font-size: 14px;
   padding: 14px 20px;
   color: #344054;
 }
@@ -523,10 +516,6 @@
   background: #ecfdf3;
   border-color: #abefc6;
 }
-:where(.project-content, .project-dialog) .task-table .badge {
-  font-size: 10px;
-  padding: 4px 6px;
-}
 :where(.project-content, .project-dialog) .task-table .person {
   gap: 6px;
   color: #475467;
@@ -545,7 +534,7 @@
   margin-left: 7px;
 }
 :where(.project-content, .project-dialog) .overdue-note {
-  font-size: 10px;
+  font-size: 12px;
   display: block;
   margin-top: 3px;
 }
@@ -556,8 +545,8 @@
   gap: 3px;
   padding: 11px;
   border-top: 1px solid #e2e8f0;
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .activity-list {
   padding: 0 21px 8px;
@@ -578,7 +567,7 @@
   width: 1px;
   background: #f1f5f9;
 }
-:where(.project-content, .project-dialog) .activity-item > .avatar {
+:where(.project-content, .project-dialog) .activity-item > .oa-avatar {
   z-index: 1;
 }
 :where(.project-content, .project-dialog) .activity-item > div {
@@ -586,7 +575,7 @@
 }
 :where(.project-content, .project-dialog) .activity-item p {
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
   line-height: 1.5;
 }
 :where(.project-content, .project-dialog) .activity-item p strong {
@@ -597,7 +586,7 @@
 }
 :where(.project-content, .project-dialog) .activity-detail {
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
   margin: 6px 0 5px;
   display: block;
   overflow: hidden;
@@ -610,8 +599,8 @@
   color: #1e293b;
 }
 :where(.project-content, .project-dialog) .activity-item > div > span {
-  font-size: 10px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .dashboard-aside .panel {
   margin-bottom: 20px;
@@ -626,17 +615,13 @@
   margin-bottom: 17px;
 }
 :where(.project-content, .project-dialog) .calendar-header strong {
-  font-size: 13px;
+  font-size: 14px;
   color: #344054;
   font-weight: 500;
 }
 :where(.project-content, .project-dialog) .calendar-header > div {
   display: flex;
   gap: 5px;
-}
-:where(.project-content, .project-dialog) .calendar-header .icon-btn {
-  width: 22px;
-  height: 22px;
 }
 :where(.project-content, .project-dialog) .calendar-grid {
   display: grid;
@@ -645,8 +630,8 @@
   text-align: center;
 }
 :where(.project-content, .project-dialog) .calendar-grid .weekday {
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   margin-bottom: 8px;
 }
 :where(.project-content, .project-dialog) .calendar-grid > button {
@@ -655,7 +640,7 @@
   border-radius: 6px;
   height: 26px;
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
   position: relative;
 }
 :where(.project-content, .project-dialog) .calendar-grid > button:hover {
@@ -690,8 +675,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 10px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .milestones-panel .panel-title {
   padding: 18px 18px 15px;
@@ -735,13 +720,9 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 10px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   margin-bottom: 7px;
-}
-:where(.project-content, .project-dialog) .milestone-date > .badge {
-  font-size: 9px;
-  padding: 2px 4px;
 }
 :where(.project-content, .project-dialog) .mini-milestone strong {
   display: block;
@@ -750,9 +731,9 @@
   font-weight: 500;
 }
 :where(.project-content, .project-dialog) .mini-milestone p {
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.6;
-  color: #667085;
+  color: var(--muted);
   margin-top: 6px;
 }
 :where(.project-content, .project-dialog) .toolbar {
@@ -770,9 +751,9 @@
   flex-wrap: wrap;
 }
 :where(.project-content, .project-dialog) .toolbar select {
-  font-size: 13px;
+  font-size: 14px;
   padding: 9px 10px;
-  color: #667085;
+  color: var(--muted);
   max-width: 190px;
 }
 :where(.project-content, .project-dialog) .segmented {
@@ -787,8 +768,8 @@
   background: transparent;
   border-radius: 5px;
   padding: 8px 13px;
-  color: #667085;
-  font-size: 13px;
+  color: var(--muted);
+  font-size: 14px;
   white-space: nowrap;
   display: flex;
   align-items: center;
@@ -801,7 +782,7 @@
   font-weight: 600;
 }
 :where(.project-content, .project-dialog) .segmented > button > span {
-  font-size: 11px;
+  font-size: 12px;
   background: #f1f5f9;
   padding: 2px 5px;
   border-radius: 3px;
@@ -814,13 +795,17 @@
   border: 1px solid #e2e8f0;
   border-radius: 6px;
   padding: 0 10px;
-  color: #667085;
+  color: var(--muted);
+}
+:where(.project-content, .project-dialog) .search-input:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #2563eb12;
 }
 :where(.project-content, .project-dialog) .search-input > input {
   border: 0;
   box-shadow: none;
   outline: none;
-  font-size: 13px;
+  font-size: 14px;
   padding: 9px 0;
   width: 177px;
   background: transparent;
@@ -841,7 +826,7 @@
   background: none;
   border-radius: 4px;
   padding: 5px;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .view-switch > button.active {
   background: #eff6ff;
@@ -850,24 +835,24 @@
 :where(.project-content, .project-dialog) .task-view-switch > button {
   gap: 6px;
   padding: 6px 10px;
-  font-size: 13px;
+  font-size: 14px;
   white-space: nowrap;
 }
 :where(.project-content, .project-dialog) .list-caption {
   display: flex;
   justify-content: space-between;
-  color: #667085;
+  color: var(--muted);
   font-size: 12px;
   margin-bottom: 17px;
 }
 :where(.project-content, .project-dialog) .list-caption > span {
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .empty {
   text-align: center;
   padding: 46px 20px;
-  color: #667085;
+  color: var(--muted);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -879,7 +864,7 @@
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 17px;
-  color: #667085;
+  color: var(--muted);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -887,16 +872,13 @@
 }
 :where(.project-content, .project-dialog) .empty h3 {
   font-size: 14px;
-  color: #667085;
+  color: var(--muted);
   font-weight: 500;
 }
 :where(.project-content, .project-dialog) .empty p {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
   max-width: 350px;
-}
-:where(.project-content, .project-dialog) .empty > .btn {
-  margin-top: 4px;
 }
 :where(.project-content, .project-dialog) .kanban {
   display: grid;
@@ -928,25 +910,23 @@
   padding: 13px 3px;
 }
 :where(.project-content, .project-dialog) .kanban-heading h3 {
-  font-size: 13px;
+  font-size: 14px;
   color: #344054;
   font-weight: 600;
 }
 :where(.project-content, .project-dialog) .kanban-heading .count {
   margin: 0;
   background: #e0e7f0;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .kanban-heading .icon-btn {
   margin-left: auto;
-  width: 25px;
-  height: 25px;
 }
 :where(.project-content, .project-dialog) .column-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #98a2b3;
+  background: var(--subtle);
 }
 :where(.project-content, .project-dialog) .column-dot.doing {
   background: #3b82f6;
@@ -985,8 +965,8 @@
 }
 :where(.project-content, .project-dialog) .task-project-name {
   display: block;
-  font-size: 10px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   margin-bottom: 9px;
   white-space: nowrap;
   overflow: hidden;
@@ -996,9 +976,6 @@
   display: flex;
   gap: 5px;
 }
-:where(.project-content, .project-dialog) .task-card-tags .badge {
-  font-size: 10px;
-}
 :where(.project-content, .project-dialog) .task-card h4 {
   font-size: 14px;
   color: #344054;
@@ -1007,8 +984,8 @@
   line-height: 1.8;
 }
 :where(.project-content, .project-dialog) .task-card > p {
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   line-height: 1.8;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1020,8 +997,8 @@
   justify-content: space-between;
   align-items: center;
   margin-top: 16px;
-  color: #667085;
-  font-size: 10px;
+  color: var(--muted);
+  font-size: 12px;
 }
 :where(.project-content, .project-dialog) .task-card-meta > span,
 :where(.project-content, .project-dialog) .task-card-meta > div,
@@ -1040,7 +1017,7 @@
   justify-content: center;
   gap: 10px;
   padding-top: 45px;
-  color: #667085;
+  color: var(--muted);
   font-size: 12px;
 }
 :where(.project-content, .project-dialog) .back-link {
@@ -1048,7 +1025,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
   margin-bottom: 20px;
 }
 :where(.project-content, .project-dialog) .project-detail-heading {
@@ -1071,7 +1048,7 @@
   min-width: 0;
 }
 :where(.project-content, .project-dialog) .project-heading-info .eyebrow {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.6px;
   margin-bottom: 6px;
 }
@@ -1080,7 +1057,7 @@
   margin: 0 8px;
 }
 :where(.project-content, .project-dialog) .project-heading-info h1 {
-  font-size: 23px;
+  font-size: 26px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1089,7 +1066,7 @@
 }
 :where(.project-content, .project-dialog) .project-heading-info p {
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
   margin-top: 8px;
 }
 :where(.project-content, .project-dialog) .project-heading-actions {
@@ -1102,7 +1079,7 @@
   margin-bottom: 25px;
 }
 :where(.project-content, .project-dialog) .project-tabs > button {
-  font-size: 13px;
+  font-size: 14px;
 }
 :where(.project-content, .project-dialog) .project-overview-grid {
   display: grid;
@@ -1114,9 +1091,9 @@
 }
 :where(.project-content, .project-dialog) .project-objective {
   padding: 0 22px 25px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.9;
-  color: #667085;
+  color: var(--muted);
   white-space: pre-wrap;
 }
 :where(.project-content, .project-dialog) .project-summary-stats {
@@ -1140,13 +1117,13 @@
   > div
   > strong
   > small {
-  font-size: 13px;
-  color: #667085;
+  font-size: 14px;
+  color: var(--muted);
   margin-left: 3px;
 }
 :where(.project-content, .project-dialog) .project-summary-stats > div > span {
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .project-summary-stats .progress {
   margin-top: 10px;
@@ -1159,16 +1136,16 @@
   background: #fcf6e9;
   border: 1px solid #f0e6ce;
   border-radius: 8px;
-  color: #667085;
+  color: var(--muted);
   margin-bottom: 23px;
 }
 :where(.project-content, .project-dialog) .risk-box strong {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .risk-box p {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
   margin-top: 6px;
 }
@@ -1189,16 +1166,16 @@
 }
 :where(.project-content, .project-dialog) .member-item strong {
   display: block;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
-  color: #667085;
+  color: var(--muted);
   margin-bottom: 5px;
 }
 :where(.project-content, .project-dialog)
   .member-item
-  span:not(.avatar):not(.badge) {
-  font-size: 11px;
-  color: #667085;
+  span:not(.oa-avatar):not(.oa-badge) {
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .comments {
   padding: 0 21px 20px;
@@ -1227,41 +1204,29 @@
 :where(.project-content, .project-dialog) .comment-header strong {
   font-size: 12px;
   font-weight: 500;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .comment-header time {
-  font-size: 10px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .comment p {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.8;
-  color: #667085;
+  color: var(--muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 :where(.project-content, .project-dialog) .comment small {
-  font-size: 10px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   display: block;
   margin-top: 6px;
 }
-:where(.project-content, .project-dialog) .comments textarea {
-  width: 100%;
-  background: #f8fafc;
-  border-color: #e2e8f0;
-  font-size: 12px;
-}
-:where(.project-content, .project-dialog) .comment-compose-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+:where(.project-content, .project-dialog) .comments .oa-form-actions {
   margin-top: 8px;
-  align-items: center;
-}
-:where(.project-content, .project-dialog) .comment-compose-footer .btn {
-  padding: 6px 10px;
-  font-size: 11px;
+  padding-top: 0;
+  border-top: 0;
 }
 :where(.project-content, .project-dialog) .comment-empty {
   font-size: 12px;
@@ -1286,7 +1251,7 @@
 }
 :where(.project-content, .project-dialog) .section-heading p {
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
   margin-top: 7px;
   line-height: 1.8;
 }
@@ -1305,37 +1270,31 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .milestone-card h3 {
-  font-size: 13px;
-  color: #667085;
+  font-size: 14px;
+  color: var(--muted);
   margin: 20px 0 10px;
 }
 :where(.project-content, .project-dialog) .milestone-card > p {
   font-size: 12px;
   line-height: 1.8;
-  color: #667085;
+  color: var(--muted);
   min-height: 36px;
 }
 :where(.project-content, .project-dialog) .milestone-card-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   margin: 22px 0 0;
 }
 :where(.project-content, .project-dialog) .milestone-card-footer > span {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-:where(.project-content, .project-dialog) .milestone-card .btn {
-  width: 100%;
-  margin-top: 16px;
-  font-size: 12px;
-  padding: 7px;
 }
 :where(.project-content, .project-dialog) .indicator-grid {
   display: grid;
@@ -1356,9 +1315,9 @@
   color: #344054;
 }
 :where(.project-content, .project-dialog) .indicator-card > p {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.9;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .indicator-meta {
   display: flex;
@@ -1366,7 +1325,7 @@
   align-items: center;
   margin-top: 25px;
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .linked-file {
   display: flex;
@@ -1377,7 +1336,7 @@
   background: #f8fafc;
   border-radius: 5px;
   padding: 9px 11px;
-  color: #667085;
+  color: var(--muted);
   margin-top: 16px;
   max-width: 100%;
   text-align: left;
@@ -1395,8 +1354,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .note-card h3 {
   margin: 19px 0;
@@ -1406,8 +1365,8 @@
 :where(.project-content, .project-dialog) .note-body {
   white-space: pre-wrap;
   line-height: 1.9;
-  font-size: 13px;
-  color: #667085;
+  font-size: 14px;
+  color: var(--muted);
   max-height: 320px;
   overflow: auto;
 }
@@ -1419,7 +1378,7 @@
   align-items: center;
   justify-content: space-between;
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .settings-columns {
   display: grid;
@@ -1430,37 +1389,19 @@
 :where(.project-content, .project-dialog) .settings-form {
   padding: 0 23px 25px;
 }
-:where(.project-content, .project-dialog) .settings-form .field {
-  margin-bottom: 20px;
-}
 :where(.project-content, .project-dialog) .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 18px;
 }
-:where(.project-content, .project-dialog) .form-error {
-  background: #fcf0ec;
-  border: 1px solid #efd8d0;
-  color: #b77761;
-  border-radius: 6px;
-  font-size: 13px;
-  line-height: 1.7;
-  padding: 11px 13px;
-  margin-top: 14px;
-  margin-bottom: 10px;
-  overflow-wrap: anywhere;
-}
 :where(.project-content, .project-dialog) .settings-card-body {
   padding: 0 22px 23px;
 }
 :where(.project-content, .project-dialog) .settings-card-body > p {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.9;
-  color: #667085;
+  color: var(--muted);
   margin-bottom: 20px;
-}
-:where(.project-content, .project-dialog) .settings-card-body > .btn {
-  margin-right: 8px;
 }
 :where(.project-content, .project-dialog) .lifecycle-actions {
   display: flex;
@@ -1478,29 +1419,29 @@
   color: #344054;
 }
 :where(.project-content, .project-dialog) .profile-header p {
-  color: #667085;
+  color: var(--muted);
   margin-top: 8px;
-  font-size: 13px;
+  font-size: 14px;
 }
 :where(.project-content, .project-dialog) .checkbox-line {
   display: flex;
   align-items: center;
   gap: 11px;
-  font-size: 13px;
-  color: #667085;
+  font-size: 14px;
+  color: var(--muted);
   margin: 20px 0;
 }
 :where(.project-content, .project-dialog) .checkbox-line > div {
   flex: 1;
 }
 :where(.project-content, .project-dialog) .checkbox-line strong {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   color: #344054;
 }
 :where(.project-content, .project-dialog) .checkbox-line p {
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
   margin-top: 5px;
   line-height: 1.6;
 }
@@ -1517,8 +1458,8 @@
   color: #344054;
 }
 :where(.project-content, .project-dialog) .template-card > p {
-  font-size: 13px;
-  color: #667085;
+  font-size: 14px;
+  color: var(--muted);
   line-height: 1.8;
 }
 :where(.project-content, .project-dialog) .template-tasks {
@@ -1531,8 +1472,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 13px;
-  color: #667085;
+  font-size: 14px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .template-tasks i {
   height: 20px;
@@ -1542,18 +1483,15 @@
   justify-content: center;
   border-radius: 50%;
   background: #f1f5f9;
-  font-size: 10px;
+  font-size: 12px;
   font-style: normal;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .template-folder-tags {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
   margin-bottom: 20px;
-}
-:where(.project-content, .project-dialog) .template-folder-tags .badge {
-  font-size: 10px;
 }
 :where(.project-content, .project-dialog) .file-layout {
   display: grid;
@@ -1573,7 +1511,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 1px 8px 15px;
-  font-size: 13px;
+  font-size: 14px;
   color: #344054;
   font-weight: 600;
 }
@@ -1582,7 +1520,7 @@
   font-size: 12px;
   padding: 8px;
   margin-bottom: 17px;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .folder-item {
   display: flex;
@@ -1596,7 +1534,7 @@
   font-size: 12px;
   text-align: left;
   border-radius: 5px;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .folder-item.active {
   background: #eff6ff;
@@ -1620,15 +1558,17 @@
   position: relative;
 }
 :where(.project-content, .project-dialog) .folder-row .folder-item {
-  padding-right: 24px;
+  padding-right: 36px;
 }
 :where(.project-content, .project-dialog) .folder-edit {
   position: absolute;
   right: 0;
   opacity: 0;
-  width: 22px;
 }
-:where(.project-content, .project-dialog) .folder-row:hover .folder-edit {
+:where(.project-content, .project-dialog) .folder-row:hover .folder-edit,
+:where(.project-content, .project-dialog)
+  .folder-row:focus-within
+  .folder-edit {
   opacity: 1;
 }
 :where(.project-content, .project-dialog) .folder-item > svg {
@@ -1654,18 +1594,18 @@
   gap: 11px;
 }
 :where(.project-content, .project-dialog) .file-toolbar h2 {
-  font-size: 13px;
-  color: #667085;
+  font-size: 14px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .file-toolbar .muted {
-  font-size: 11px;
+  font-size: 12px;
 }
 :where(.project-content, .project-dialog) .file-table th {
-  font-size: 11px;
+  font-size: 12px;
 }
 :where(.project-content, .project-dialog) .file-table td {
   padding: 16px 17px;
-  font-size: 12px;
+  font-size: var(--font-body);
 }
 :where(.project-content, .project-dialog) .file-name {
   display: flex;
@@ -1684,15 +1624,15 @@
   display: block;
   font-weight: 500;
   color: #344054;
-  font-size: 13px;
+  font-size: 14px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 :where(.project-content, .project-dialog) .file-name small {
   display: block;
-  color: #667085;
-  font-size: 10px;
+  color: var(--muted);
+  font-size: 12px;
   margin-top: 6px;
   white-space: nowrap;
   overflow: hidden;
@@ -1710,7 +1650,7 @@
   width: 30px;
   border-radius: 5px;
   background: #f8fafc;
-  color: #667085;
+  color: var(--muted);
   flex-shrink: 0;
 }
 :where(.project-content, .project-dialog) .file-icon.doc {
@@ -1727,16 +1667,16 @@
 }
 :where(.project-content, .project-dialog) .file-icon.image {
   background: #f1eef7;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .version-chip {
-  font-family: "DM Sans", sans-serif;
+  font-family: inherit;
   display: inline-block;
   padding: 3px 5px;
   border-radius: 3px;
   background: #f8fafc;
-  color: #667085;
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 12px;
 }
 :where(.project-content, .project-dialog) .overview-grid {
   display: grid;
@@ -1761,8 +1701,8 @@
 }
 :where(.project-content, .project-dialog) .project-summary-row strong {
   display: block;
-  font-size: 13px;
-  color: #667085;
+  font-size: 14px;
+  color: var(--muted);
   font-weight: 500;
   overflow: hidden;
   white-space: nowrap;
@@ -1771,17 +1711,17 @@
 :where(.project-content, .project-dialog) .project-summary-row > div > span {
   display: block;
   margin-top: 7px;
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .project-summary-row > svg {
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .project-summary-progress {
   width: 90px;
 }
 :where(.project-content, .project-dialog) .project-summary-progress > span {
-  font-size: 10px !important;
+  font-size: 12px !important;
   text-align: right;
 }
 :where(.project-content, .project-dialog) .type-distribution {
@@ -1800,8 +1740,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 13px;
-  color: #667085;
+  font-size: 14px;
+  color: var(--muted);
   margin-bottom: 12px;
 }
 :where(.project-content, .project-dialog) .type-distribution span {
@@ -1818,11 +1758,11 @@
 :where(.project-content, .project-dialog) .type-distribution strong {
   font-size: 18px;
   font-weight: 500;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .type-distribution small {
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .workload-list {
   padding: 0 22px 20px;
@@ -1835,7 +1775,7 @@
   padding: 15px 0;
   border-bottom: 1px solid #e2e8f0;
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .workload-row:last-child {
   border: 0;
@@ -1844,10 +1784,10 @@
   font-weight: 500;
   font-size: 12px;
   text-align: right;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .workload-row > span {
-  font-size: 10px;
+  font-size: 12px;
   text-align: right;
 }
 :where(.project-content, .project-dialog) .workload-bar {
@@ -1884,11 +1824,11 @@
   border: 1px solid #e2e8f0;
   border-radius: 5px;
   flex-shrink: 0;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .date-square small {
-  font-size: 9px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .date-square strong {
   font-size: 16px;
@@ -1906,93 +1846,22 @@
   display: block;
   font-size: 12px;
   font-weight: 500;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .overview-milestones p {
-  font-size: 10px;
-  line-height: 1.7;
-  color: #667085;
-  margin-top: 5px;
-}
-:where(.project-content, .project-dialog) .modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: #10182866;
-  backdrop-filter: blur(3px);
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 30px 20px;
-  animation: fade-in 0.15s ease;
-}
-:where(.project-content, .project-dialog) .modal {
-  background: white;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 24px 64px #10182826;
-  max-width: 560px;
-  width: 100%;
-  max-height: calc(100dvh - 60px);
-  overflow: auto;
-  animation: modal-in 0.2s ease;
-  scrollbar-width: thin;
-  scrollbar-color: #e2e8f0 transparent;
-}
-:where(.project-content, .project-dialog) .modal.wide {
-  max-width: 860px;
-}
-:where(.project-content, .project-dialog) .modal-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 24px 26px 20px;
-  border-bottom: 1px solid #e2e8f0;
-  background: white;
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  border-radius: 13px 13px 0 0;
-}
-:where(.project-content, .project-dialog) .modal-header h2 {
-  font-size: 18px;
-  font-weight: 600;
-  color: #101828;
-  line-height: 1.5;
-}
-:where(.project-content, .project-dialog) .modal-header p {
   font-size: 12px;
-  color: #667085;
-  margin-top: 7px;
-  line-height: 1.8;
-}
-:where(.project-content, .project-dialog) .modal-body {
-  padding: 24px 26px;
-}
-:where(.project-content, .project-dialog) .modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 17px 26px;
-  background: #f8fafc;
-  border-top: 1px solid #e2e8f0;
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  border-radius: 0 0 13px 13px;
-}
-:where(.project-content, .project-dialog) .modal-footer > .btn {
-  min-width: 75px;
+  line-height: 1.7;
+  color: var(--muted);
+  margin-top: 5px;
 }
 :where(.project-content, .project-dialog) .info-box {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 7px;
   padding: 14px 16px;
-  color: #667085;
+  color: var(--muted);
   line-height: 1.9;
-  font-size: 13px;
+  font-size: 14px;
   margin-bottom: 20px;
 }
 :where(.project-content, .project-dialog) .info-banner {
@@ -2001,7 +1870,7 @@
   gap: 9px;
   border: 1px solid #e2e8f0;
   background: #f1f5f9;
-  color: #667085;
+  color: var(--muted);
   border-radius: 7px;
   font-size: 12px;
   padding: 12px 16px;
@@ -2016,7 +1885,7 @@
   background: none;
   margin-left: auto;
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
   white-space: nowrap;
 }
 :where(.project-content, .project-dialog) .template-options {
@@ -2043,13 +1912,13 @@
   box-shadow: 0 0 0 1px #0f172a33;
 }
 :where(.project-content, .project-dialog) .template-option strong {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .template-option span {
-  font-size: 10px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   white-space: nowrap;
 }
 :where(.project-content, .project-dialog)
@@ -2058,14 +1927,14 @@
   position: absolute;
   right: 10px;
   top: 13px;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .template-preview {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   margin-bottom: 25px;
   padding: 10px 12px;
   background: #f8fafc;
@@ -2074,7 +1943,7 @@
 :where(.project-content, .project-dialog) .template-preview i {
   margin-right: 8px;
   font-style: normal;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .member-checkboxes {
   display: flex;
@@ -2089,7 +1958,7 @@
   border-radius: 6px;
   padding: 7px 9px;
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
   cursor: pointer;
 }
 :where(.project-content, .project-dialog)
@@ -2114,17 +1983,21 @@
   padding: 30px 16px;
   cursor: pointer;
   position: relative;
-  color: #667085;
+  color: var(--muted);
   margin-bottom: 20px;
 }
+:where(.project-content, .project-dialog) .upload-dropzone:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #2563eb12;
+}
 :where(.project-content, .project-dialog) .upload-dropzone strong {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .upload-dropzone span {
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   text-align: center;
   line-height: 1.7;
 }
@@ -2146,12 +2019,12 @@
   gap: 10px;
   padding: 7px 0;
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 :where(.project-content, .project-dialog) .selected-files small {
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   white-space: nowrap;
 }
 :where(.project-content, .project-dialog) .task-detail-top {
@@ -2175,16 +2048,16 @@
   padding: 23px 20px;
 }
 :where(.project-content, .project-dialog) .detail-section-title {
-  font-size: 13px;
-  color: #667085;
-  margin: 25px 0 15px;
-  font-weight: 500;
+  font-size: 16px;
+  color: var(--text);
+  margin: 24px 0 16px;
+  font-weight: 600;
 }
 :where(.project-content, .project-dialog) .task-description {
   white-space: pre-wrap;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.95;
-  color: #667085;
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 :where(.project-content, .project-dialog) .detail-section-heading {
@@ -2194,13 +2067,14 @@
   margin: 26px 0 15px;
 }
 :where(.project-content, .project-dialog) .detail-section-heading h3 {
-  font-size: 13px;
-  color: #667085;
-  font-weight: 500;
+  font-size: 16px;
+  color: var(--text);
+  font-weight: 600;
+  margin: 0;
 }
 :where(.project-content, .project-dialog) .detail-section-heading > span {
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .detail-main .risk-box {
   margin-top: 18px;
@@ -2216,8 +2090,8 @@
   gap: 10px;
   align-items: center;
   padding: 9px 0;
-  font-size: 13px;
-  color: #667085;
+  font-size: 14px;
+  color: var(--muted);
   line-height: 1.6;
   cursor: pointer;
 }
@@ -2226,55 +2100,42 @@
   > label.completed
   > span {
   text-decoration: line-through;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .checklist input {
   width: 14px;
   height: 14px;
 }
-:where(.project-content, .project-dialog) .inline-add {
-  display: flex;
-  align-items: center;
+:where(.project-content, .project-dialog) .checklist-compose .oa-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 8px;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  padding: 0 9px;
-  color: #667085;
 }
-:where(.project-content, .project-dialog) .inline-add input {
+:where(.project-content, .project-dialog) .checklist-compose .oa-form-actions {
+  margin: 0;
+  padding: 0;
   border: 0;
-  box-shadow: none;
-  font-size: 12px;
-  flex: 1;
-  min-width: 0;
-  padding: 9px 0;
-}
-:where(.project-content, .project-dialog) .inline-add button {
-  border: 0;
-  background: none;
-  color: #667085;
-  font-size: 11px;
-  padding: 7px 0;
 }
 :where(.project-content, .project-dialog) .property {
   margin-bottom: 25px;
 }
 :where(.project-content, .project-dialog) .property > label {
   display: block;
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   margin-bottom: 11px;
 }
 :where(.project-content, .project-dialog) .property .person {
-  font-size: 13px;
-  color: #667085;
+  font-size: 14px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .property > p {
   font-size: 12px;
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #667085;
+  color: var(--muted);
   margin-bottom: 10px;
 }
 :where(.project-content, .project-dialog) .collaborator-list {
@@ -2283,25 +2144,24 @@
   gap: 10px;
   font-size: 12px;
 }
-:where(.project-content, .project-dialog) .task-actions {
-  border-top: 1px solid #e2e8f0;
-  display: flex;
-  flex-direction: column;
-  gap: 11px;
-  padding-top: 20px;
-  margin-top: 12px;
-}
-:where(.project-content, .project-dialog) .task-actions > .btn {
-  width: 100%;
-  font-size: 12px;
-}
-:where(.project-content, .project-dialog) .task-actions > .text-button {
-  text-align: center;
-  font-size: 11px;
-  margin-top: 3px;
-}
 :where(.project-content, .project-dialog) .detail-main .comments {
   padding: 0;
+}
+:where(.project-content, .project-dialog) .attachment-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--divider);
+  background: transparent;
+  text-align: left;
+}
+:where(.project-content, .project-dialog) .attachment-row > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 :where(.project-content, .project-dialog) .attachment-row .file-icon {
   height: 27px;
@@ -2313,17 +2173,13 @@
   gap: 10px;
   padding: 18px 25px;
 }
-:where(.project-content, .project-dialog) .file-detail-toolbar .btn {
-  font-size: 12px;
-  padding: 8px 11px;
-}
 :where(.project-content, .project-dialog) .file-detail-tabs {
   padding: 0 25px;
   margin: 0;
   gap: 23px;
 }
 :where(.project-content, .project-dialog) .file-detail-tabs > button {
-  font-size: 13px;
+  font-size: 14px;
 }
 :where(.project-content, .project-dialog) .file-preview {
   min-height: 450px;
@@ -2385,7 +2241,7 @@
   flex-shrink: 0;
   border-radius: 9px;
   background: #f1f5f9;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .version-row > div {
   flex: 1;
@@ -2395,23 +2251,19 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 13px;
-  color: #667085;
+  font-size: 14px;
+  color: var(--muted);
   font-weight: 500;
 }
 :where(.project-content, .project-dialog) .version-row p {
-  font-size: 13px;
-  color: #667085;
+  font-size: 14px;
+  color: var(--muted);
   line-height: 1.8;
   margin: 9px 0;
 }
 :where(.project-content, .project-dialog) .version-row > div > span {
-  font-size: 11px;
-  color: #667085;
-}
-:where(.project-content, .project-dialog) .version-row > .btn {
   font-size: 12px;
-  padding: 6px 10px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .file-detail-tabs ~ .comments {
   padding: 25px;
@@ -2420,7 +2272,7 @@
   padding: 0 13px;
 }
 :where(.project-content, .project-dialog) .search-large > input {
-  font-size: 13px;
+  font-size: 14px;
   width: 100%;
   padding: 13px 0;
 }
@@ -2431,14 +2283,14 @@
   margin-bottom: 20px;
 }
 :where(.project-content, .project-dialog) .search-results h3 {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
-  color: #667085;
+  color: var(--muted);
   margin-bottom: 9px;
 }
 :where(.project-content, .project-dialog) .search-results h3 span {
   margin-left: 5px;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .search-results button {
   display: flex;
@@ -2450,7 +2302,7 @@
   background: none;
   border: 0;
   border-radius: 6px;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .search-results button:hover {
   background: #f8fafc;
@@ -2461,18 +2313,18 @@
 }
 :where(.project-content, .project-dialog) .search-results strong {
   display: block;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
-  color: #667085;
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 :where(.project-content, .project-dialog) .search-results span {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   margin-top: 6px;
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .modal-members {
   padding: 0 0 20px;
@@ -2488,66 +2340,7 @@
 :where(.project-content, .project-dialog) .inline-controls select {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
-}
-:where(.project-content, .project-dialog) .toast {
-  position: fixed;
-  bottom: 28px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  z-index: 200;
-  background: #1d2939;
-  color: #fff;
-  padding: 14px 20px;
-  border-radius: 9px;
-  box-shadow: 0 6px 24px #0f172a26;
-  max-width: 90vw;
-  font-size: 13px;
-  line-height: 1.6;
-  animation: fade-in 0.15s ease;
-}
-:where(.project-content, .project-dialog) .toast > span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #ffffff20;
-  height: 20px;
-  width: 20px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  font-size: 13px;
-}
-:where(.project-content, .project-dialog) .toast.error {
-  background: #b42318;
-}
-:where(.project-content, .project-dialog) .spin {
-  animation: spin 1s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@keyframes modal-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  font-size: 14px;
 }
 :where(.project-content, .project-dialog) .project-description,
 :where(.project-content, .project-dialog) .task-card > p,
@@ -2556,7 +2349,7 @@
 :where(.project-content, .project-dialog) .comment p,
 :where(.project-content, .project-dialog) .note-body,
 :where(.project-content, .project-dialog) .indicator-card > p {
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .project-card h3,
 :where(.project-content, .project-dialog) .task-card h4,
@@ -2566,18 +2359,14 @@
   color: #1d2939;
 }
 :where(.project-content, .project-dialog) .settings-card-body > p {
-  color: #667085;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .member-item strong {
   color: #344054;
 }
-:where(.project-content, .project-dialog) .modal-header h2 {
-  color: #101828;
-  font-weight: 600;
-}
 :where(.project-content, .project-dialog) .task-table td {
   color: #344054;
-  font-size: 13px;
+  font-size: 14px;
 }
 :where(.project-content, .project-dialog) .file-name strong {
   color: #344054;
@@ -2595,7 +2384,7 @@
 :where(.project-content, .project-dialog)
   .dashboard-projects
   .project-description {
-  font-size: 13px;
+  font-size: 14px;
   height: 41px;
 }
 :where(.project-content, .project-dialog) .stat-card {
@@ -2651,12 +2440,12 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .pdf-name {
-  font-size: 11px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2689,12 +2478,8 @@
   top: 25px;
   left: 0;
   right: 0;
-  font-size: 11px;
-  color: #667085;
-}
-:where(.project-content, .project-dialog) .pdf-toolbar .icon-btn {
-  width: 26px;
-  height: 26px;
+  font-size: 12px;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .plan-milestone {
   border-top: 1px solid #e8edf4;
@@ -2710,13 +2495,13 @@
   font-size: 14px;
 }
 :where(.project-content, .project-dialog) .plan-milestone-heading > svg {
-  color: #6b7a91;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .plan-milestone-meta {
   display: flex;
   gap: 20px;
   margin: 12px 0;
-  color: #667085;
+  color: var(--muted);
   font-size: 12px;
 }
 :where(.project-content, .project-dialog) .plan-milestone-meta > span {
@@ -2725,7 +2510,7 @@
   gap: 7px;
 }
 :where(.project-content, .project-dialog) .plan-milestone > p {
-  color: #667085;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.7;
 }
@@ -2749,7 +2534,7 @@
 :where(.project-content, .project-dialog) .plan-pending-dot {
   width: 10px;
   height: 10px;
-  border: 1px solid #98a2b3;
+  border: 1px solid var(--subtle);
   border-radius: 50%;
 }
 :where(.project-content, .project-dialog) .plan-project-level {
@@ -2763,13 +2548,13 @@
   padding: 16px;
   margin-bottom: 20px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: #475467;
 }
 :where(.project-content, .project-dialog) .task-parent-label {
   display: block;
-  color: #667085;
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 12px;
   margin: 8px 0;
 }
 :where(.project-content, .project-dialog) .form-advanced {
@@ -2779,7 +2564,7 @@
 }
 :where(.project-content, .project-dialog) .form-advanced > summary {
   color: #475467;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   margin-bottom: 16px;
 }
@@ -2817,8 +2602,8 @@
 }
 :where(.project-content, .project-dialog) .library-permission-row small {
   display: block;
-  color: #8591a2;
-  font-size: 11px;
+  color: var(--subtle);
+  font-size: 12px;
   margin-top: 3px;
 }
 :where(.project-content, .project-dialog) .library-permission-row select {
@@ -2881,10 +2666,10 @@
   justify-content: center;
   flex-direction: column;
   gap: 13px;
-  color: #98a2b3;
+  color: var(--subtle);
 }
 :where(.project-content, .project-dialog) .chat-empty strong {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
   color: var(--muted);
 }
@@ -2893,8 +2678,8 @@
   padding: 10px 0 22px;
 }
 :where(.project-content, .project-dialog) .chat-date span {
-  font-size: 11px;
-  color: #98a2b3;
+  font-size: 12px;
+  color: var(--subtle);
   letter-spacing: 0.3px;
 }
 :where(.project-content, .project-dialog) .chat-message {
@@ -2906,7 +2691,7 @@
 :where(.project-content, .project-dialog) .chat-message.own {
   flex-direction: row-reverse;
 }
-:where(.project-content, .project-dialog) .chat-message > .avatar {
+:where(.project-content, .project-dialog) .chat-message > .oa-avatar {
   margin-top: 3px;
   flex-shrink: 0;
 }
@@ -2923,14 +2708,14 @@
   align-items: center;
   margin-bottom: 7px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 :where(.project-content, .project-dialog) .chat-message-meta strong {
   font-weight: 500;
   color: #475467;
 }
 :where(.project-content, .project-dialog) .chat-message-meta time {
-  color: #98a2b3;
+  color: var(--subtle);
 }
 :where(.project-content, .project-dialog) .chat-bubble {
   padding: 11px 15px;
@@ -2943,7 +2728,7 @@
 :where(.project-content, .project-dialog) .chat-bubble > p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.8;
 }
 :where(.project-content, .project-dialog) .own .chat-message-content {
@@ -2990,7 +2775,7 @@
 }
 :where(.project-content, .project-dialog) .chat-file strong {
   display: block;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -2998,7 +2783,7 @@
   display: block;
   margin-top: 5px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 :where(.project-content, .project-dialog) .chat-file.unavailable {
   min-width: 0;
@@ -3018,7 +2803,7 @@
   resize: none;
   padding: 4px 5px 8px;
   box-shadow: none;
-  font-size: 13px;
+  font-size: 14px;
 }
 :where(.project-content, .project-dialog)
   .chat-composer
@@ -3034,26 +2819,18 @@
 }
 :where(.project-content, .project-dialog)
   .chat-composer-actions
-  > .btn:first-child {
-  font-size: 12px;
-  padding: 8px 6px;
-  color: var(--muted);
-}
-:where(.project-content, .project-dialog)
-  .chat-composer-actions
-  > .btn:last-child {
+  > .oa-button:last-child {
   margin-left: auto;
-  padding: 8px 18px;
 }
 :where(.project-content, .project-dialog) .chat-keyboard-hint {
   margin-left: auto;
-  font-size: 11px;
-  color: #98a2b3;
+  font-size: 12px;
+  color: var(--subtle);
 }
 :where(.project-content, .project-dialog)
   .chat-composer-actions
   > .chat-keyboard-hint
-  + .btn {
+  + .oa-button {
   margin-left: 0;
 }
 :where(.project-content, .project-dialog) .chat-attachment-draft {
@@ -3165,7 +2942,7 @@
 }
 :where(.project-content, .project-dialog) .chat-file-option strong {
   display: block;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -3241,10 +3018,6 @@
 :where(.project-content, .project-dialog) .timeline-controls {
   gap: 5px;
 }
-:where(.project-content, .project-dialog) .timeline-controls > .btn {
-  padding: 6px 10px;
-  font-size: 12px;
-}
 :where(.project-content, .project-dialog) .timeline-scale {
   display: flex;
   align-items: center;
@@ -3258,7 +3031,7 @@
   background: transparent;
   padding: 4px 12px;
   font-size: 12px;
-  color: #667085;
+  color: var(--muted);
   border-radius: 4px;
 }
 :where(.project-content, .project-dialog)
@@ -3282,7 +3055,7 @@
   gap: 16px;
   padding: 0 20px 17px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 :where(.project-content, .project-dialog) .timeline-summary > div {
   display: flex;
@@ -3333,7 +3106,7 @@
   color: #475467;
 }
 :where(.project-content, .project-dialog) .timeline-axis-label button {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 :where(.project-content, .project-dialog) .timeline-axis-grid {
@@ -3357,7 +3130,7 @@
 }
 :where(.project-content, .project-dialog) .timeline-months > div {
   padding: 9px 12px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   background: #f8fafc;
   border-bottom: 1px solid #edf0f5;
@@ -3369,12 +3142,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
-  color: #8893a5;
+  font-size: 12px;
+  color: var(--subtle);
 }
 :where(.project-content, .project-dialog) .timeline-ticks .weekend {
   background: #f6f8fc;
-  color: #aeb7c6;
+  color: var(--subtle);
 }
 :where(.project-content, .project-dialog) .timeline-today-label {
   position: absolute;
@@ -3386,7 +3159,7 @@
   color: #fff;
   padding: 3px 7px;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 16px;
 }
 :where(.project-content, .project-dialog) .timeline-grid-lines {
@@ -3449,7 +3222,7 @@
   background: #f5f5f6;
   border-color: #e3e4e7;
   border-left-color: #b8bec7;
-  color: #98a2b3;
+  color: var(--subtle);
 }
 :where(.project-content, .project-dialog) .timeline-task-title {
   display: flex;
@@ -3463,7 +3236,7 @@
   color: #c86a4e;
 }
 :where(.project-content, .project-dialog) .timeline-task-title strong {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -3471,8 +3244,8 @@
 :where(.project-content, .project-dialog) .timeline-task-dates {
   display: block;
   margin-top: 2px;
-  font-size: 9px;
-  color: #667085;
+  font-size: 12px;
+  color: var(--muted);
   white-space: nowrap;
 }
 :where(.project-content, .project-dialog) .timeline-task-dates em {
@@ -3502,8 +3275,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 20px;
-  color: #8c97a7;
-  font-size: 10px;
+  color: var(--subtle);
+  font-size: 12px;
 }
 :where(.project-content, .project-dialog) .timeline-legend {
   display: flex;
@@ -3601,8 +3374,8 @@
   align-items: center;
   gap: 5px;
   margin-top: 4px;
-  color: #8993a3;
-  font-size: 10px;
+  color: var(--subtle);
+  font-size: 12px;
   white-space: nowrap;
 }
 :where(.project-content, .project-dialog) .timeline-row-meta .column-dot {
@@ -3611,7 +3384,7 @@
   flex-shrink: 0;
   margin-left: 4px;
 }
-:where(.project-content, .project-dialog) .timeline-row-meta .avatar {
+:where(.project-content, .project-dialog) .timeline-row-meta .oa-avatar {
   flex-shrink: 0;
 }
 :where(.project-content, .project-dialog)
@@ -3708,13 +3481,13 @@
   overflow-wrap: anywhere;
 }
 :where(.project-content, .project-dialog) .template-category-item small {
-  font-size: 11px;
-  color: #788494;
+  font-size: 12px;
+  color: var(--subtle);
   margin-top: 6px;
 }
 :where(.project-content, .project-dialog) .template-category-item b {
-  font-size: 11px;
-  color: #64748b;
+  font-size: 12px;
+  color: var(--muted);
   font-weight: 500;
 }
 :where(.project-content, .project-dialog) .template-no-match {
@@ -3735,13 +3508,13 @@
   margin: 7px 0;
 }
 :where(.project-content, .project-dialog) .template-version-header p {
-  font-size: 13px;
-  color: #64748b;
+  font-size: 14px;
+  color: var(--muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin-bottom: 0;
 }
-:where(.project-content, .project-dialog) .template-version-header .btn {
+:where(.project-content, .project-dialog) .template-version-header .oa-button {
   flex-shrink: 0;
 }
 :where(.project-content, .project-dialog) .template-version-toolbar {
@@ -3751,26 +3524,20 @@
   padding: 0 28px 22px;
   border-bottom: 1px solid #edf0f4;
 }
-:where(.project-content, .project-dialog) .template-version-toolbar .field {
+:where(.project-content, .project-dialog) .template-version-toolbar .oa-field {
   margin: 0;
   min-width: 140px;
 }
-:where(.project-content, .project-dialog)
-  .template-version-toolbar
-  .field
-  > span {
-  display: none;
-}
 :where(.project-content, .project-dialog) .template-version-toolbar time {
   margin-left: auto;
-  color: #94a3b8;
+  color: var(--subtle);
   font-size: 12px;
 }
 :where(.project-content, .project-dialog) .template-locked {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -3779,8 +3546,8 @@
   padding: 12px 14px;
   background: #f8fafc;
   border-radius: 6px;
-  font-size: 13px;
-  color: #64748b;
+  font-size: 14px;
+  color: var(--muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -3801,13 +3568,13 @@
   gap: 12px;
 }
 :where(.project-content, .project-dialog) .template-position {
-  color: #a4aebd;
+  color: var(--subtle);
   font-size: 12px;
   min-width: 20px;
   font-variant-numeric: tabular-nums;
 }
 :where(.project-content, .project-dialog) .template-status-list small {
-  color: #8a96a7;
+  color: var(--subtle);
   margin-left: auto;
   font-size: 12px;
 }
@@ -3829,7 +3596,7 @@
 }
 :where(.project-content, .project-dialog) .template-preset-list p {
   font-size: 12px;
-  color: #7b8798;
+  color: var(--muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin: 6px 0 0;
@@ -3840,7 +3607,7 @@
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  color: #8994a4;
+  color: var(--subtle);
   font-size: 12px;
 }
 :where(.project-content, .project-dialog) .template-editor-section {
@@ -3860,13 +3627,13 @@
 }
 :where(.project-content, .project-dialog) .template-status-edit-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 110px 65px 100px;
+  grid-template-columns: minmax(0, 1fr) 160px 150px 104px;
   gap: 10px;
   align-items: end;
   padding: 12px 0;
   border-bottom: 1px solid #f0f2f5;
 }
-:where(.project-content, .project-dialog) .template-status-edit-row .field {
+:where(.project-content, .project-dialog) .template-status-edit-row .oa-field {
   margin: 0;
 }
 :where(.project-content, .project-dialog) .template-color-input {
@@ -3884,8 +3651,7 @@
 :where(.project-content, .project-dialog)
   .template-row-actions
   button:disabled {
-  opacity: 0.3;
-  cursor: default;
+  cursor: not-allowed;
 }
 :where(.project-content, .project-dialog) .template-task-edit-row {
   border: 1px solid #e5eaf0;
@@ -3909,20 +3675,20 @@
   gap: 8px;
   align-items: center;
   padding: 28px 8px;
-  color: #94a3b8;
-  font-size: 13px;
+  color: var(--subtle);
+  font-size: 14px;
 }
 :where(.project-content, .project-dialog) .template-seal-note {
   display: flex;
   gap: 7px;
   align-items: center;
   font-size: 12px;
-  color: #64748b;
+  color: var(--muted);
   margin-top: 24px;
 }
 :where(.project-content, .project-dialog) .template-editor-section .field-hint {
   font-size: 12px;
-  color: #8290a2;
+  color: var(--subtle);
   margin-top: 12px;
 }
 :where(.project-content, .project-dialog) .project-template-preview {
@@ -3938,13 +3704,13 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 13px;
+  font-size: 14px;
 }
 :where(.project-content, .project-dialog)
   .project-template-preview
   > div:first-child
   > span {
-  color: #718096;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .template-status-pills {
   display: flex;
@@ -3955,7 +3721,7 @@
 :where(.project-content, .project-dialog) .project-template-preview details {
   font-size: 12px;
   margin-top: 14px;
-  color: #64748b;
+  color: var(--muted);
 }
 :where(.project-content, .project-dialog) .project-template-preview summary {
   cursor: pointer;
@@ -3983,7 +3749,7 @@
 }
 .project-content .oa-avatar,
 .project-dialog .oa-avatar {
-  font-size: 11px;
+  font-size: 12px;
 }
 .project-content .avatar-group .oa-avatar {
   border: 2px solid #fff;
@@ -3991,16 +3757,6 @@
 }
 .project-content .avatar-group .oa-avatar:first-child {
   margin-left: 0;
-}
-.project-dialog .modal-body {
-  padding: 0;
-  overflow: visible;
-  max-height: none;
-}
-.project-dialog .modal-footer {
-  margin: 22px 0 0;
-  padding: 18px 0 0;
-  border-top: 1px solid var(--line);
 }
 .project-dialog .oa-field {
   margin-bottom: 16px;

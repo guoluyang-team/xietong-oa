@@ -1,45 +1,59 @@
-import React, { useState, useEffect } from "react";
+import manifest from "../../../packages/contracts/manifests/library.json";
 import {
+  Download as DownloadIcon,
+  FileText,
   Folder,
   FolderLock,
-  Plus,
-  Upload,
-  Search,
-  FileText,
-  Trash2,
-  Settings2,
-  MoreHorizontal,
-  Download as DownloadIcon,
   History,
-  Star,
-  RotateCcw,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Settings2,
+  Trash2,
+  Upload,
 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api, bytes, dateLabel } from "../../../packages/web/api";
+import { useRememberedView } from "../../../packages/web/list-state";
+import { ListResultState } from "../../../packages/web/ListResultState";
+import { usePagination } from "../../../packages/web/Pagination";
+import { RecordActions } from "../../../packages/web/RecordActions";
+import "../../../packages/web/styles.css";
 import {
-  useModule,
-  ModuleFrame,
+  Badge,
   Button,
+  DialogActions,
+  Download,
   Field,
+  FilePreview,
   Form,
   Modal,
-  Badge,
-  Empty,
-  FilePreview,
-  Download,
+  ModuleFrame,
+  useModule,
 } from "../../../packages/web/ui";
-import { bytes, dateLabel } from "../../../packages/web/api";
-import "../../../packages/web/styles.css";
 export default function App() {
   const state = useModule("library"),
     { data, act } = state;
   const [folder, setFolder] = useState("all"),
     [query, setQuery] = useState(""),
+    [sort, setSort] = useState("updated"),
     [modal, setModal] = useState<any>(null),
-    [selectedVersion, setSelectedVersion] = useState("");
+    [selectedVersion, setSelectedVersion] = useState(""),
+    [versionData, setVersionData] = useState<{
+      id: string;
+      items: any[];
+    } | null>(null),
+    [versionError, setVersionError] = useState(""),
+    [versionAttempt, retryVersion] = useState(0);
   useEffect(() => {
     setModal(null);
-    setFolder("all");
     setSelectedVersion("");
   }, [data?.user.id, data?.user.role]);
+  useRememberedView("library", data?.user.id, { folder, query, sort }, (v) => {
+    setFolder(v.folder || "all");
+    setQuery(v.query || "");
+    setSort(v.sort || "updated");
+  });
   const admin = data?.user.role === "admin",
     folders = data?.folders || [],
     writable = folders.filter((f: any) => f.can_write);
@@ -49,24 +63,76 @@ export default function App() {
       (folder === "all" || folder === "trash" || f.folder_id === folder) &&
       (f.name + f.tags).toLowerCase().includes(query.toLowerCase()),
   );
+  files.sort((a: any, b: any) =>
+    sort === "name"
+      ? a.name.localeCompare(b.name, "zh-CN")
+      : String(b.updated_at).localeCompare(String(a.updated_at)) ||
+        a.id.localeCompare(b.id),
+  );
+  const filePage = usePagination<any>(
+    files,
+    JSON.stringify([folder, query, sort]),
+  );
   const activeFolder = folders.find((f: any) => f.id === folder),
-    detail =
-      modal?.kind === "detail"
-        ? data?.files.find((f: any) => f.id === modal.id)
-        : null;
-  const versions = detail
-      ? data.versions.filter((v: any) => v.file_id === detail.id)
-      : [],
+    selectedFile = data?.files.find((f: any) => f.id === modal?.id),
+    detail = modal?.kind === "detail" ? selectedFile : null;
+  const versions =
+      versionData?.id === selectedFile?.id ? versionData?.items || [] : [],
     version =
       versions.find((v: any) => v.id === selectedVersion) || versions[0];
   const canWrite =
-    detail && folders.find((f: any) => f.id === detail.folder_id)?.can_write;
+    selectedFile && writable.some((f: any) => f.id === selectedFile.folder_id);
+  const modalAllowed =
+    modal?.kind === "folder"
+      ? admin && (!modal.id || folders.some((f: any) => f.id === modal.id))
+      : modal?.kind === "upload"
+        ? modal.id
+          ? canWrite && !selectedFile.deleted_at
+          : writable.length > 0
+        : modal?.kind === "detail"
+          ? selectedFile && !selectedFile.deleted_at
+          : modal?.kind === "edit"
+            ? canWrite && !selectedFile.deleted_at
+            : modal?.kind === "trash" && canWrite;
+  useEffect(() => {
+    if (modal && !modalAllowed) {
+      const readable = data?.files.some(
+        (f: any) => f.id === modal.returnTo && !f.deleted_at,
+      );
+      setModal(readable ? { kind: "detail", id: modal.returnTo } : null);
+      state.setNotice("文件或权限已变化，当前操作已关闭");
+    }
+  }, [modal, modalAllowed]);
+  useEffect(() => {
+    if (!selectedFile || selectedFile.deleted_at) return;
+    let current = true;
+    setVersionError("");
+    api<any[]>("library", `/files/${selectedFile.id}/versions`)
+      .then((items) => {
+        if (current) setVersionData({ id: selectedFile.id, items });
+      })
+      .catch((e) => {
+        if (current) {
+          setVersionData(null);
+          setVersionError(e.message);
+        }
+      });
+    return () => {
+      current = false;
+    };
+  }, [selectedFile?.id, data, versionAttempt]);
   const open = (m: any) => {
-    setSelectedVersion("");
-    setModal(m);
+    if (m.kind === "detail" || modal?.kind !== "detail") setSelectedVersion("");
+    setModal({
+      ...m,
+      returnTo: modal?.kind === "detail" ? modal.id : undefined,
+    });
   };
+  const closeOperation = () =>
+    setModal(modal?.returnTo ? { kind: "detail", id: modal.returnTo } : null);
   return (
     <ModuleFrame
+      title={manifest.name}
       module="library"
       state={state}
       actions={
@@ -138,7 +204,20 @@ export default function App() {
                   onChange={(e) => setQuery(e.target.value)}
                 />
               </div>
+              <select
+                aria-label="资料排序"
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+              >
+                <option value="updated">最近更新</option>
+                <option value="name">名称排序</option>
+              </select>
               <div style={{ marginLeft: "auto" }}>
+                {activeFolder && (
+                  <Badge tone={activeFolder.can_write ? "green" : "neutral"}>
+                    {activeFolder.can_write ? "可维护" : "仅查阅"}
+                  </Badge>
+                )}
                 {activeFolder && admin && (
                   <Button
                     secondary
@@ -161,7 +240,7 @@ export default function App() {
                 <small>{files.length} 份文件</small>
               </div>
               {files.length ? (
-                <div className="oa-table-wrap">
+                <div className="oa-table-wrap oa-data-table">
                   <table className="oa-table">
                     <thead>
                       <tr>
@@ -174,7 +253,7 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody>
-                      {files.map((f: any) => {
+                      {filePage.items.map((f: any) => {
                         const v = data.versions.find(
                           (v: any) => v.file_id === f.id,
                         );
@@ -248,27 +327,49 @@ export default function App() {
                   </table>
                 </div>
               ) : (
-                <Empty>{folder === "trash" ? "回收站为空" : "暂无资料"}</Empty>
+                <ListResultState
+                  filtered={!!query}
+                  clear={() => setQuery("")}
+                  empty={
+                    folder === "trash"
+                      ? "回收站为空"
+                      : "此处尚无资料。可维护成员上传文件后，会显示在这里。"
+                  }
+                  action={
+                    folder !== "trash" &&
+                    (activeFolder
+                      ? activeFolder.can_write
+                      : writable.length > 0) ? (
+                      <Button
+                        secondary
+                        onClick={() => open({ kind: "upload" })}
+                      >
+                        上传资料
+                      </Button>
+                    ) : undefined
+                  }
+                />
               )}
+              {filePage.controls}
             </div>
           </section>
         </div>
       )}
-      {modal?.kind === "folder" && (
+      {modal?.kind === "folder" && modalAllowed && (
         <FolderEditor
           state={state}
           folder={folders.find((f: any) => f.id === modal.id)}
           close={() => setModal(null)}
         />
       )}
-      {modal?.kind === "upload" && (
+      {modal?.kind === "upload" && modalAllowed && (
         <Modal
           title={modal.id ? "上传新版本" : "上传资料"}
-          onClose={() => setModal(null)}
+          onClose={closeOperation}
         >
           <Form
             submit="上传"
-            onCancel={() => setModal(null)}
+            onCancel={closeOperation}
             onSubmit={async (f) => {
               const selected = f.getAll("files") as File[];
               if (!selected.some((f) => f.size)) throw new Error("请选择文件");
@@ -282,26 +383,36 @@ export default function App() {
                 if (modal.id) body.set("file_id", modal.id);
                 await act("/files", body, "POST", "资料已上传");
               }
-              setModal(null);
+              closeOperation();
             }}
           >
-            <Field label="资料目录">
-              <select
-                name="folder_id"
-                required
-                defaultValue={
-                  modal.folder_id || activeFolder?.id || writable[0]?.id
-                }
-                disabled={!!modal.id}
-              >
-                {writable.map((f: any) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-              {modal.id && (
-                <input type="hidden" name="folder_id" value={modal.folder_id} />
+            <Field label="资料目录" required={!modal.id}>
+              {modal.id ? (
+                <>
+                  <span className="oa-field-value">
+                    {folders.find((f: any) => f.id === modal.folder_id)?.name ||
+                      "—"}
+                  </span>
+                  <input
+                    type="hidden"
+                    name="folder_id"
+                    value={modal.folder_id}
+                  />
+                </>
+              ) : (
+                <select
+                  name="folder_id"
+                  required
+                  defaultValue={
+                    modal.folder_id || activeFolder?.id || writable[0]?.id
+                  }
+                >
+                  {writable.map((f: any) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
               )}
             </Field>
             <Field label="文件">
@@ -322,8 +433,41 @@ export default function App() {
           </Form>
         </Modal>
       )}
-      {detail && version && (
+      {detail && !version && modalAllowed && (
         <Modal title={detail.name} wide onClose={() => setModal(null)}>
+          <div className="oa-grid oa-library-metadata">
+            <Field label="资料目录">
+              <span>
+                {folders.find((f: any) => f.id === detail.folder_id)?.name ||
+                  "—"}
+              </span>
+            </Field>
+            <Field label="标签">
+              <span>{detail.tags || "—"}</span>
+            </Field>
+            <Field label="资料标记">
+              <span>{detail.official ? "正式版" : "未标记"}</span>
+            </Field>
+          </div>
+          <ListResultState
+            loading={!versionError}
+            error={versionError}
+            retry={() => retryVersion((n) => n + 1)}
+            filtered={false}
+            clear={() => {}}
+            empty="此文件尚无可查看版本"
+          />
+        </Modal>
+      )}
+      {detail && version && modalAllowed && (
+        <Modal title={detail.name} wide onClose={() => setModal(null)}>
+          {!detail.deleted_at && (
+            <RecordActions
+              module="library"
+              path={"/files/" + detail.id + "/record"}
+              name={detail.name}
+            />
+          )}
           <div className="oa-toolbar">
             <Badge>V{version.version}</Badge>
             <small>
@@ -363,7 +507,7 @@ export default function App() {
             <small>{version.note}</small>
           </div>
           {canWrite && (
-            <footer className="oa-form-actions">
+            <DialogActions>
               <Button
                 secondary
                 onClick={() => open({ kind: "edit", id: detail.id })}
@@ -389,31 +533,29 @@ export default function App() {
                 <Upload size={16} />
                 上传新版本
               </Button>
-            </footer>
+            </DialogActions>
           )}
         </Modal>
       )}
-      {modal?.kind === "edit" && (
-        <FileEditor
-          state={state}
-          file={data.files.find((f: any) => f.id === modal.id)}
-          close={() => setModal(null)}
-        />
+      {modal?.kind === "edit" && modalAllowed && (
+        <FileEditor state={state} file={selectedFile} close={closeOperation} />
       )}
       {modal?.kind === "trash" &&
+        modalAllowed &&
         (() => {
-          const file = data.files.find((f: any) => f.id === modal.id);
+          const file = selectedFile;
           return (
             <Modal
               title={file.deleted_at ? "恢复文件" : "移入回收站"}
-              onClose={() => setModal(null)}
+              onClose={closeOperation}
             >
               <p>
                 {file.deleted_at ? "恢复" : "移入回收站"}「{file.name}」？
               </p>
               <Form
                 submit={file.deleted_at ? "恢复文件" : "移入回收站"}
-                onCancel={() => setModal(null)}
+                submitDanger={!file.deleted_at}
+                onCancel={closeOperation}
                 onSubmit={async () => {
                   await act("/files/" + file.id + "/trash", {
                     restore: !!file.deleted_at,

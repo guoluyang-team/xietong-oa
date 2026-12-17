@@ -1,13 +1,13 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import {
-  calendarDay,
-  dayDate,
-  taskInterval,
-  timelineRange,
-  calendarMonths,
-  timelineTicks,
-  orderTimelineTasks,
+calendarDay,
+calendarMonths,
+dayDate,
+orderTimelineTasks,
+taskInterval,
+timelineRange,
+timelineTicks,
 } from "../shared/timeline.ts";
 
 const item = (id: string, start: string, end: string) => ({

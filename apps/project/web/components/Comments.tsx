@@ -1,8 +1,9 @@
+import { MessageSquare } from "lucide-react";
 import { useState } from "react";
-import { Send, MessageSquare } from "lucide-react";
-import { useApp } from "../context";
+import { Form } from "../../../../packages/web/ui";
 import { relativeTime } from "../api";
-import { Avatar, Button } from "./ui";
+import { useApp } from "../context";
+import { Avatar, Field } from "./ui";
 export function Comments({
   projectId,
   entityType,
@@ -14,9 +15,8 @@ export function Comments({
   entityId: string;
   versionId?: string;
 }) {
-  const { data, mutate, toast } = useApp();
-  const [body, setBody] = useState(""),
-    [busy, setBusy] = useState(false);
+  const { data, mutate } = useApp();
+  const [body, setBody] = useState("");
   const comments = data.comments.filter(
     (c) =>
       c.entity_type === entityType &&
@@ -60,47 +60,37 @@ export function Comments({
         )}
       </div>
       {!readOnly && (
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!body.trim()) return;
-            setBusy(true);
-            try {
-              await mutate(
-                `/projects/${projectId}/comments`,
-                {
-                  entity_type: entityType,
-                  entity_id: entityId,
-                  body,
-                  version_id: versionId || null,
-                },
-                "POST",
-                "评论已发布",
-              );
-              setBody("");
-            } catch (e) {
-              toast((e as Error).message, true);
-            } finally {
-              setBusy(false);
-            }
+        <Form
+          inlineActions
+          submit="发布"
+          onSubmit={async () => {
+            if (!body.trim()) throw new Error("请填写评论内容");
+            await mutate(
+              `/projects/${projectId}/comments`,
+              {
+                entity_type: entityType,
+                entity_id: entityId,
+                body,
+                version_id: versionId || null,
+              },
+              "POST",
+              "评论已发布",
+            );
+            setBody("");
           }}
         >
-          <textarea
-            aria-label="评论内容"
-            placeholder="记录进展，或与团队讨论…"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            rows={3}
-            required
-            maxLength={10000}
-          />
-          <div className="comment-compose-footer">
-            <Button type="submit" disabled={busy || !body.trim()}>
-              <Send size={13} />
-              {busy ? "发送中" : "发布"}
-            </Button>
-          </div>
-        </form>
+          <Field label="评论内容" required>
+            <textarea
+              name="body"
+              placeholder="记录进展，或与团队讨论…"
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              rows={3}
+              required
+              maxLength={10000}
+            />
+          </Field>
+        </Form>
       )}
     </div>
   );

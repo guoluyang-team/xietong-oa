@@ -1,30 +1,29 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
 import {
-  ArrowUpRight,
-  ArrowRight,
-  Plus,
-  FolderKanban,
-  CheckCheck,
-  Clock3,
   AlertCircle,
+  ArrowRight,
+  ArrowUpRight,
   CalendarDays,
+  CheckCheck,
   ChevronLeft,
   ChevronRight,
+  Clock3,
+  FolderKanban,
+  Plus,
 } from "lucide-react";
-import { useApp } from "../context";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { dateLabel, isOpen, overdue, today } from "../api";
 import {
+  ActivityList,
   Button,
+  Empty,
   PageHeader,
-  StatCard,
   PanelTitle,
   ProjectCard,
+  StatCard,
   TaskTable,
-  ActivityList,
-  Empty,
-  Badge,
 } from "../components/ui";
+import { useApp } from "../context";
 export default function Dashboard() {
   const { data, open } = useApp();
   const [taskFilter, setTaskFilter] = useState("todo");
@@ -58,10 +57,65 @@ export default function Dashboard() {
   )
     .sort((a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999"))
     .slice(0, 5);
+  const projectOverview = (
+    <section>
+      <PanelTitle
+        title="项目概览"
+        count={projects.length}
+        action={
+          <Link className="text-link" to="/projects">
+            全部项目 <ArrowRight size={14} />
+          </Link>
+        }
+      />
+      <div className="project-grid dashboard-projects">
+        {projects.slice(0, 3).map((p) => (
+          <ProjectCard key={p.id} project={p} />
+        ))}
+      </div>
+      {!projects.length && <Empty title="开始你的第一个项目" />}
+    </section>
+  );
+  const taskOverview = (
+    <section className="panel task-panel">
+      <PanelTitle
+        title="我的任务"
+        action={
+          <Button variant="ghost" onClick={() => open({ kind: "newTask" })}>
+            <Plus size={14} />
+            新建任务
+          </Button>
+        }
+      />
+      <div className="tab-row compact">
+        <button
+          className={taskFilter === "todo" ? "active" : ""}
+          onClick={() => setTaskFilter("todo")}
+        >
+          待处理 <span>{pending.length}</span>
+        </button>
+        <button
+          className={taskFilter === "review" ? "active" : ""}
+          onClick={() => setTaskFilter("review")}
+        >
+          待验收 <span>{reviews.length}</span>
+        </button>
+        <button
+          className={taskFilter === "late" ? "active" : ""}
+          onClick={() => setTaskFilter("late")}
+        >
+          已逾期 <span>{mine.filter(overdue).length}</span>
+        </button>
+      </div>
+      <TaskTable tasks={tasks} showProject={false} />
+      <Link className="panel-bottom-link" to="/tasks">
+        查看全部任务 <ChevronRight size={14} />
+      </Link>
+    </section>
+  );
   return (
     <>
       <PageHeader
-        eyebrow="DASHBOARD / OVERVIEW"
         title="工作台"
         actions={
           <>
@@ -140,70 +194,17 @@ export default function Dashboard() {
       </div>
       <div className="dashboard-grid">
         <div className="dashboard-main">
-          <section>
-            <PanelTitle
-              title="项目概览"
-              count={projects.length}
-              action={
-                <Link className="text-link" to="/projects">
-                  全部项目 <ArrowRight size={14} />
-                </Link>
-              }
-            />
-            <div className="project-grid dashboard-projects">
-              {projects.slice(0, 3).map((p) => (
-                <ProjectCard key={p.id} project={p} />
-              ))}
-            </div>
-            {!projects.length && (
-              <Empty
-                title="开始你的第一个项目"
-                action={
-                  <Button onClick={() => open({ kind: "newProject" })}>
-                    新建项目
-                  </Button>
-                }
-              />
-            )}
-          </section>
-          <section className="panel task-panel">
-            <PanelTitle
-              title="我的任务"
-              action={
-                <Button
-                  variant="ghost"
-                  onClick={() => open({ kind: "newTask" })}
-                >
-                  <Plus size={14} />
-                  新建任务
-                </Button>
-              }
-            />
-            <div className="tab-row compact">
-              <button
-                className={taskFilter === "todo" ? "active" : ""}
-                onClick={() => setTaskFilter("todo")}
-              >
-                待处理 <span>{pending.length}</span>
-              </button>
-              <button
-                className={taskFilter === "review" ? "active" : ""}
-                onClick={() => setTaskFilter("review")}
-              >
-                待验收 <span>{reviews.length}</span>
-              </button>
-              <button
-                className={taskFilter === "late" ? "active" : ""}
-                onClick={() => setTaskFilter("late")}
-              >
-                已逾期 <span>{mine.filter(overdue).length}</span>
-              </button>
-            </div>
-            <TaskTable tasks={tasks} showProject={false} />
-            <Link className="panel-bottom-link" to="/tasks">
-              查看全部任务 <ChevronRight size={14} />
-            </Link>
-          </section>
+          {data.user.role === "member" ? (
+            <>
+              {taskOverview}
+              {projectOverview}
+            </>
+          ) : (
+            <>
+              {projectOverview}
+              {taskOverview}
+            </>
+          )}
           <section className="panel">
             <PanelTitle
               title="项目动态"

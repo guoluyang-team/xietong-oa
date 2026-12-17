@@ -1,16 +1,10 @@
+import { Camera, UploadCloud } from "lucide-react";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  FolderKanban,
-  Check,
-  UploadCloud,
-  LockKeyhole,
-  Camera,
-} from "lucide-react";
-import { useApp } from "../context";
 import { today } from "../api";
+import { useApp } from "../context";
 import { priorities } from "../types";
-import { FormModal, Field, MemberSelect, Avatar, Badge, Button } from "./ui";
+import { Avatar, Button, Field, FormModal, MemberSelect } from "./ui";
 const val = (f: FormData, key: string) => String(f.get(key) || "");
 const nullable = (f: FormData, key: string) => val(f, key) || null;
 const nextMonth = () => {
@@ -123,8 +117,9 @@ export function NewProject() {
               <span
                 key={s.id}
                 className="oa-badge"
-                style={{ color: s.color, background: s.color + "14" }}
+                style={{ color: "var(--text)", background: s.color + "14" }}
               >
+                <i style={{ background: s.color }} />
                 {s.name}
               </span>
             ))}
@@ -149,7 +144,7 @@ export function NewProject() {
           placeholder="输入项目名称"
         />
       </Field>
-      <Field label="项目目标与范围">
+      <Field label="项目目标与工作范围">
         <textarea name="description" rows={3} maxLength={10000} />
       </Field>
       <Field label="客户 / 主管单位">
@@ -191,7 +186,9 @@ export function NewProject() {
         </Field>
       </div>
       <div className="oa-field">
-        <span>参与成员</span>
+        <span className="oa-field-label">
+          参与成员<small className="oa-field-requirement">选填</small>
+        </span>
         <div className="member-checkboxes">
           {data.users
             .filter((u) => u.active)
@@ -275,22 +272,29 @@ export function TaskForm({
         else open({ kind: "task", id: task?.id || result.id });
       }}
     >
-      <Field label="所属项目" required>
-        <select
-          value={pid}
-          disabled={!!task || !!projectId}
-          onChange={(e) => {
-            setPid(e.target.value);
-            setOwner("");
-            setReviewer("");
-          }}
-        >
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+      <Field label="所属项目" required={!task && !projectId}>
+        {task || projectId ? (
+          <p className="oa-field-value">
+            {data.projects.find((p) => p.id === pid)?.name || "—"}
+          </p>
+        ) : (
+          <select
+            value={pid}
+            required
+            onChange={(e) => {
+              setPid(e.target.value);
+              setOwner("");
+              setReviewer("");
+            }}
+          >
+            <option value="">请选择所属项目</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
       </Field>
       <Field label="任务名称" required>
         <input
@@ -365,7 +369,9 @@ export function TaskForm({
       >
         <summary>协作成员</summary>
         <div className="oa-field">
-          <span>协作人</span>
+          <span className="oa-field-label">
+            协作人<small className="oa-field-requirement">选填</small>
+          </span>
           <div className="member-checkboxes" key={"members" + pid}>
             {data.users
               .filter(
@@ -470,21 +476,22 @@ export function UploadForm({
         else open(file ? { kind: "file", id: file.id } : null);
       }}
     >
-      {
-        <Field label="所属项目">
-          <select
-            value={pid || ""}
-            disabled={!!file || !!projectId}
-            onChange={(e) => setPid(e.target.value)}
-          >
+      <Field label="所属项目" required={!file && !projectId}>
+        {file || projectId ? (
+          <p className="oa-field-value">
+            {data.projects.find((p) => p.id === pid)?.name || "—"}
+          </p>
+        ) : (
+          <select value={pid} required onChange={(e) => setPid(e.target.value)}>
+            <option value="">请选择所属项目</option>
             {projects.map((p) => (
               <option value={p.id} key={p.id}>
                 {p.name}
               </option>
             ))}
           </select>
-        </Field>
-      }
+        )}
+      </Field>
       <div className="form-grid" key={pid}>
         <Field label="资料目录" required>
           <select
@@ -522,15 +529,18 @@ export function UploadForm({
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
-          setSelected(
-            Array.from(e.dataTransfer.files).slice(0, file || single ? 1 : 20),
-          );
-          setUploaded(new Set());
-          uploadedIds.current = [];
+          const input =
+            e.currentTarget.querySelector<HTMLInputElement>(
+              'input[type="file"]',
+            );
+          if (!input || input.matches(":disabled")) return;
+          input.files = e.dataTransfer.files;
+          input.dispatchEvent(new Event("change", { bubbles: true }));
         }}
       >
         <UploadCloud size={35} />
-        <strong>点击选择，或将文件拖到这里</strong>
+        <strong>上传文件（必填）</strong>
+        <span>点击选择，或将文件拖到这里</span>
         <span>
           {file
             ? "选择同格式的新版本文件"
@@ -541,6 +551,7 @@ export function UploadForm({
         <input
           aria-label="选择上传文件"
           type="file"
+          required={!selected.length}
           multiple={!file && !single}
           onChange={(e) => {
             setSelected(
@@ -592,7 +603,11 @@ export function UploadForm({
           maxLength={500}
         />
       </Field>
-      {progress && <p className="small green-text">{progress}</p>}
+      {progress && (
+        <p className="small green-text" role="status">
+          {progress}
+        </p>
+      )}
     </FormModal>
   );
 }
@@ -639,7 +654,7 @@ export function FolderForm({
           />
           <div>
             <strong>限制目录访问</strong>
-            <p>仅指定成员、项目负责人及公司管理者可访问</p>
+            <p>仅指定成员、项目负责人、项目管理员和项目管理者可访问</p>
           </div>
         </label>
       )}
@@ -672,4 +687,4 @@ export function FolderForm({
     </FormModal>
   );
 }
-export { val, nullable };
+export { nullable, val };

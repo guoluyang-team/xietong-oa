@@ -1,6 +1,6 @@
-import { createTemplate, type VersionInput } from "./templates.ts";
-import { transaction } from "./db.ts";
 import type { User } from "./core.ts";
+import { transaction } from "./db.ts";
+import { createTemplate, type VersionInput } from "./templates.ts";
 
 export const demoTemplates = [
   {

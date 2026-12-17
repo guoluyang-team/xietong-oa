@@ -1,37 +1,35 @@
-import { useState, useRef } from "react";
 import {
-  Pencil,
-  Plus,
-  Upload,
   AlertTriangle,
+  ArrowLeft,
   CalendarDays,
   Check,
-  Send,
-  ArrowLeft,
   Flag,
-  Paperclip,
+  Pencil,
+  Send,
   Trash2,
+  Upload,
 } from "lucide-react";
-import { useApp } from "../context";
+import { useRef, useState } from "react";
+import { DialogActions, Form } from "../../../../packages/web/ui";
 import { dateLabel, overdue } from "../api";
+import { useApp } from "../context";
+import { FileIcon } from "../pages/Files";
 import { priorities } from "../types";
+import { Comments } from "./Comments";
 import {
-  Modal,
-  Button,
   Avatar,
   Badge,
-  StatusBadge,
+  Button,
   Empty,
+  Modal,
   Progress,
+  StatusBadge,
 } from "./ui";
-import { Comments } from "./Comments";
-import { FileIcon } from "../pages/Files";
 export function TaskDetail({ id }: { id: string }) {
   const { data, open, push, mutate, toast } = useApp();
   const [item, setItem] = useState(""),
     [busy, setBusy] = useState(false);
-  const adding = useRef(false);
-  const [addingItem, setAddingItem] = useState(false);
+  const acting = useRef(false);
   const t = data.tasks.find((t) => t.id === id);
   if (!t)
     return (
@@ -47,23 +45,34 @@ export function TaskDetail({ id }: { id: string }) {
     !readOnly && !["done", "cancelled", "review"].includes(t.status);
   const canReview = t.reviewer_id === data.user.id;
   const files = data.files.filter((f) => f.task_id === t.id && !f.deleted_at);
-  const action = async (status: string) => {
+  const runAction = async (operation: () => Promise<unknown>) => {
+    if (acting.current) throw new Error("操作正在处理中，请稍后再试");
+    acting.current = true;
     setBusy(true);
     try {
-      await mutate(
-        `/tasks/${t.id}/status`,
-        { status },
-        "POST",
-        "任务状态已更新",
-      );
-    } catch (e) {
-      toast((e as Error).message, true);
+      await operation();
     } finally {
+      acting.current = false;
       setBusy(false);
     }
   };
+  const action = async (status: string) => {
+    try {
+      await runAction(() =>
+        mutate(`/tasks/${t.id}/status`, { status }, "POST", "任务状态已更新"),
+      );
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
   return (
-    <Modal title={t.title} subtitle={p.name} onClose={() => open(null)} wide>
+    <Modal
+      title={t.title}
+      subtitle={p.name}
+      onClose={() => open(null)}
+      wide
+      busy={busy}
+    >
       <div className="task-detail-top">
         <StatusBadge status={t.status} />
         <Badge
@@ -83,6 +92,7 @@ export function TaskDetail({ id }: { id: string }) {
         {!readOnly && !["done", "cancelled", "review"].includes(t.status) && (
           <button
             className="text-link"
+            disabled={busy}
             onClick={() => push({ kind: "editTask", id: t.id })}
           >
             <Pencil size={14} />
@@ -121,14 +131,17 @@ export function TaskDetail({ id }: { id: string }) {
                   <input
                     type="checkbox"
                     checked={!!c.done}
-                    disabled={!editable}
+                    disabled={!editable || busy}
                     onChange={async (e) => {
+                      const checked = e.target.checked;
                       try {
-                        await mutate(
-                          "/checklist/" + c.id,
-                          { done: e.target.checked },
-                          "PATCH",
-                          "",
+                        await runAction(() =>
+                          mutate(
+                            "/checklist/" + c.id,
+                            { done: checked },
+                            "PATCH",
+                            "",
+                          ),
                         );
                       } catch (e) {
                         toast((e as Error).message, true);
@@ -141,9 +154,12 @@ export function TaskDetail({ id }: { id: string }) {
                   <button
                     className="icon-btn"
                     aria-label={"移除检查项" + c.title}
+                    disabled={busy}
                     onClick={async () => {
                       try {
-                        await mutate("/checklist/" + c.id, {}, "DELETE", "");
+                        await runAction(() =>
+                          mutate("/checklist/" + c.id, {}, "DELETE", ""),
+                        );
                       } catch (e) {
                         toast((e as Error).message, true);
                       }
@@ -156,41 +172,34 @@ export function TaskDetail({ id }: { id: string }) {
             ))}
           </div>
           {editable && (
-            <form
-              className="inline-add"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!item.trim() || adding.current) return;
-                adding.current = true;
-                setAddingItem(true);
-                try {
-                  await mutate(
-                    `/tasks/${t.id}/checklist`,
-                    { title: item },
-                    "POST",
-                    "",
+            <div className="checklist-compose">
+              <Form
+                inlineActions
+                submit="添加"
+                onSubmit={async () => {
+                  if (!item.trim()) throw new Error("请填写检查项内容");
+                  await runAction(() =>
+                    mutate(
+                      `/tasks/${t.id}/checklist`,
+                      { title: item },
+                      "POST",
+                      "",
+                    ),
                   );
                   setItem("");
-                } catch (e) {
-                  toast((e as Error).message, true);
-                } finally {
-                  adding.current = false;
-                  setAddingItem(false);
-                }
-              }}
-            >
-              <Plus size={15} />
-              <input
-                aria-label="添加检查项"
-                placeholder="添加检查项…"
-                value={item}
-                onChange={(e) => setItem(e.target.value)}
-                maxLength={200}
-              />
-              <button type="submit" disabled={!item.trim() || addingItem}>
-                添加
-              </button>
-            </form>
+                }}
+              >
+                <input
+                  name="title"
+                  aria-label="检查项内容（必填）"
+                  placeholder="添加检查项（必填）…"
+                  value={item}
+                  onChange={(e) => setItem(e.target.value)}
+                  required
+                  maxLength={200}
+                />
+              </Form>
+            </div>
           )}
           <div className="detail-section-heading">
             <h3>
@@ -199,6 +208,7 @@ export function TaskDetail({ id }: { id: string }) {
             {!readOnly && (
               <button
                 className="text-link"
+                disabled={busy}
                 onClick={() =>
                   push({ kind: "upload", projectId: p.id, taskId: t.id })
                 }
@@ -212,6 +222,7 @@ export function TaskDetail({ id }: { id: string }) {
             <button
               className="attachment-row"
               key={f.id}
+              disabled={busy}
               onClick={() => push({ kind: "file", id: f.id })}
             >
               <FileIcon name={f.name} size={17} />
@@ -268,8 +279,8 @@ export function TaskDetail({ id }: { id: string }) {
             </p>
             {overdue(t) && <Badge tone="red">已超过计划日期</Badge>}
           </div>
-          {!readOnly && (
-            <div className="task-actions">
+          {!readOnly && (t.status !== "review" || canReview) && (
+            <DialogActions>
               {t.status === "todo" && (
                 <Button disabled={busy} onClick={() => void action("doing")}>
                   开始任务 <ArrowLeft size={14} style={{ rotate: "180deg" }} />
@@ -288,7 +299,8 @@ export function TaskDetail({ id }: { id: string }) {
                     验收通过
                   </Button>
                   <Button
-                    variant="secondary"
+                    variant="danger"
+                    disabled={busy}
                     onClick={() =>
                       push({ kind: "taskStatus", id: t.id, status: "doing" })
                     }
@@ -310,13 +322,15 @@ export function TaskDetail({ id }: { id: string }) {
                 <>
                   <Button
                     variant="secondary"
+                    disabled={busy}
                     onClick={() => push({ kind: "blockTask", id: t.id })}
                   >
                     <AlertTriangle size={14} />
                     {t.blocked ? "解除阻碍" : "标记受阻"}
                   </Button>
                   <button
-                    className="text-button muted"
+                    className="oa-button danger"
+                    disabled={busy}
                     onClick={() =>
                       push({
                         kind: "taskStatus",
@@ -329,7 +343,7 @@ export function TaskDetail({ id }: { id: string }) {
                   </button>
                 </>
               )}
-            </div>
+            </DialogActions>
           )}
         </aside>
       </div>

@@ -1,5 +1,3 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import {
   ArrowDown,
   ArrowUpRight,
@@ -12,9 +10,11 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api";
-import { useApp } from "../context";
 import { Avatar, Button, Empty, Modal } from "../components/ui";
+import { useApp } from "../context";
 import type { Project } from "../types";
 
 type Message = {

@@ -1,25 +1,25 @@
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCheck,
+  Copy,
+  FolderKanban,
+  LockKeyhole,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Plus,
-  FolderKanban,
-  LockKeyhole,
-  Copy,
-  ArrowUp,
-  ArrowDown,
-  Trash2,
-  CheckCheck,
-} from "lucide-react";
+  Button,
+  Empty,
+  Field,
+  FormModal,
+  PageHeader,
+  PanelTitle,
+} from "../components/ui";
 import { useApp } from "../context";
 import { priorities, statusKinds, type TemplateStatus } from "../types";
-import {
-  Button,
-  PageHeader,
-  Empty,
-  PanelTitle,
-  FormModal,
-  Field,
-} from "../components/ui";
 const colors = [
   "#2563eb",
   "#0d9488",
@@ -41,14 +41,13 @@ export default function Templates() {
   if (data.user.role !== "admin")
     return (
       <Empty
-        title="模板中心仅向系统管理员开放"
+        title="模板中心仅向项目管理员开放"
         description="项目成员可以在新建项目时选择模板。"
       />
     );
   return (
     <>
       <PageHeader
-        eyebrow="PROJECT TEMPLATES"
         title="模板中心"
         actions={
           <Button onClick={() => open({ kind: "template" })}>
@@ -128,7 +127,7 @@ export default function Templates() {
               </Button>
             </header>
             <div className="template-version-toolbar">
-              <Field label="查看版本">
+              <Field label="查看版本" optional={false}>
                 <select
                   aria-label="查看模板版本"
                   value={version.id}
@@ -164,7 +163,10 @@ export default function Templates() {
                     <span className="template-position">{i + 1}</span>
                     <span
                       className="oa-badge"
-                      style={{ color: s.color, background: s.color + "14" }}
+                      style={{
+                        color: "var(--text)",
+                        background: s.color + "14",
+                      }}
                     >
                       <i style={{ background: s.color }} />
                       {s.name}

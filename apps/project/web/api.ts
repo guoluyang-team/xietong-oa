@@ -1,4 +1,4 @@
-import { api as moduleApi, API_BASE } from "../../../packages/web/api";
+import { api as moduleApi, url } from "../../../packages/web/api";
 export { API_BASE } from "../../../packages/web/api";
 export const api = <T = any>(path: string, options: RequestInit = {}) =>
   moduleApi<T>("project", path, options);
@@ -10,7 +10,7 @@ export const fileURL = (
   download = false,
   preview = false,
 ) =>
-  `${API_BASE}/api/project/v1/files/${id}/content?${new URLSearchParams({ ...(version ? { version } : {}), ...(download ? { download: "1" } : {}), ...(preview ? { preview: "1" } : {}) })}`;
+  `${url("project", `/files/${id}/content`)}?${new URLSearchParams({ ...(version ? { version } : {}), ...(download ? { download: "1" } : {}), ...(preview ? { preview: "1" } : {}) })}`;
 export const today = () =>
   new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
 export const dateLabel = (value: string | null | undefined) =>

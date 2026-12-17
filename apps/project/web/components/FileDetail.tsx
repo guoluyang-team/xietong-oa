@@ -1,18 +1,10 @@
-import { useState, useEffect, lazy, Suspense } from "react";
-import {
-  Upload,
-  Download,
-  History,
-  Pencil,
-  Trash2,
-  FileText,
-  ExternalLink,
-} from "lucide-react";
+import { Download, History, Pencil, Trash2, Upload } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { bytes, dateLabel, fileURL } from "../api";
 import { useApp } from "../context";
-import { bytes, fileURL, dateLabel } from "../api";
-import { Modal, Button, Badge, Avatar, Empty } from "./ui";
 import { Comments } from "./Comments";
 import { DownloadLink } from "./DownloadLink";
+import { Badge, Button, Empty, Modal } from "./ui";
 const PdfPreview = lazy(() => import("./PdfPreview"));
 export function FileDetail({
   id,
@@ -27,6 +19,14 @@ export function FileDetail({
   const [selected, setSelected] = useState(versionId || versions[0]?.id || "");
   const v = versions.find((v) => v.id === selected) || versions[0];
   const [tab, setTab] = useState("preview");
+  const [discussionVersions, setDiscussionVersions] = useState<string[]>([]);
+  useEffect(() => {
+    if (tab === "comments" && v) {
+      setDiscussionVersions((ids) =>
+        ids.includes(v.id) ? ids : [...ids, v.id],
+      );
+    }
+  }, [tab, v?.id]);
   if (!f || !v)
     return (
       <Modal title="资料不可用" onClose={() => open(null)}>
@@ -184,14 +184,27 @@ export function FileDetail({
             </div>
           ))}
         </div>
-      ) : p ? (
-        <Comments
-          projectId={p.id}
-          entityType="file"
-          entityId={f.id}
-          versionId={v.id}
-        />
       ) : null}
+      {p &&
+        versions
+          .filter(
+            (version) =>
+              discussionVersions.includes(version.id) ||
+              (tab === "comments" && version.id === v.id),
+          )
+          .map((version) => (
+            <div
+              key={version.id}
+              hidden={tab !== "comments" || version.id !== v.id}
+            >
+              <Comments
+                projectId={p.id}
+                entityType="file"
+                entityId={f.id}
+                versionId={version.id}
+              />
+            </div>
+          ))}
     </Modal>
   );
 }

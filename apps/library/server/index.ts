@@ -1,34 +1,47 @@
-import { fileURLToPath } from "node:url";
+import { exposeTelemetry } from "../../../packages/server/telemetry.ts";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { assert, id, textField } from "../../../packages/server/core.ts";
+import {
+  contentType,
+  makePreview,
+  safeName,
+  sendObject,
+  upload,
+  uploadName,
+} from "../../../packages/server/files.ts";
 import { createHttpApp, finishHttp } from "../../../packages/server/http.ts";
 import {
   authenticate,
-  identity,
-  directory,
   checkPeople,
+  directory,
+  identity,
 } from "../../../packages/server/identity.ts";
-import { assert, id, textField } from "../../../packages/server/core.ts";
 import {
-  upload,
-  uploadName,
-  safeName,
-  contentType,
-  makePreview,
-  sendObject,
-} from "../../../packages/server/files.ts";
+  personName,
+  sendRecord,
+} from "../../../packages/server/record-export.ts";
 import {
+  deleteObject,
   initStorage,
   putObject,
-  deleteObject,
 } from "../../../packages/server/storage.ts";
+import { teamObjectKey } from "../../../packages/server/team-context.ts";
+import release from "../package.json";
 import { one, rows, run, transaction, type DB } from "./db.ts";
 export const app = createHttpApp(),
-  base = "/api/library/v1";
+  base = "/api/library/v1/teams/:teamId";
 const admin = () => identity().role === "admin";
+exposeTelemetry(app,"library",release.version,()=>one("SELECT 1"),true);
 app.get("/health", async (_req, res) => {
   await one("SELECT 1");
-  res.json({ ok: true, module: "library", api_version: 1 });
+  res.json({
+    ok: true,
+    module: "library",
+    version: release.version,
+    api_version: 1,
+  });
 });
 app.use(base, authenticate("library"));
 async function folderAccess(fid: string, db?: DB, write = false) {
@@ -147,11 +160,20 @@ app.get(base + "/bootstrap", async (_req, res) => {
     files: visible,
     versions: ids.length
       ? await rows(
-          "SELECT id,file_id,version,mime_type,size,note,uploaded_by,created_at,(preview_key IS NOT NULL) AS has_preview FROM file_versions WHERE file_id IN (?) ORDER BY version DESC",
+          "SELECT v.id,v.file_id,v.version,v.mime_type,v.size,v.note,v.uploaded_by,v.created_at,(v.preview_key IS NOT NULL) AS has_preview FROM file_versions v WHERE v.file_id IN (?) AND NOT EXISTS(SELECT 1 FROM file_versions newer WHERE newer.file_id=v.file_id AND newer.version>v.version) ORDER BY v.version DESC",
           [ids],
         )
       : [],
   });
+});
+app.get(base + "/files/:id/versions", async (req, res) => {
+  const file = await fileAccess(String(req.params.id));
+  res.json(
+    await rows(
+      "SELECT id,file_id,version,mime_type,size,note,uploaded_by,created_at,(preview_key IS NOT NULL) AS has_preview FROM file_versions WHERE file_id=? ORDER BY version DESC",
+      [file.id],
+    ),
+  );
 });
 app.post(base + "/folders", async (req, res) => {
   assert(admin(), "仅资料管理员可创建目录", 403);
@@ -172,7 +194,12 @@ app.patch(base + "/folders/:id", async (req, res) => {
   assert(admin(), "仅资料管理员可调整目录权限", 403);
   const data = folderSchema.parse(req.body);
   await transaction(async (db) => {
-    await folderAccess(req.params.id as string, db, true);
+    const current = await one(
+      "SELECT * FROM folders WHERE id=? FOR UPDATE",
+      [req.params.id],
+      db,
+    );
+    assert(current, "目录不存在", 404);
     await run(
       "UPDATE folders SET name=?,restricted=? WHERE id=?",
       [data.name, data.restricted, req.params.id],
@@ -197,7 +224,7 @@ app.post(base + "/files", upload.single("file"), async (req, res) => {
   const name = uploadName(req.file),
     fid = data.file_id || id(),
     vid = id(),
-    key = `library/${fid}/${vid}/${name}`;
+    key = teamObjectKey("library", `${fid}/${vid}/${name}`);
   let stored = false,
     preview: string | null = null;
   try {
@@ -328,6 +355,54 @@ app.post(base + "/files/:id/trash", async (req, res) => {
   });
   res.json({ ok: true });
 });
+app.get(base + "/files/:id/record", async (req, res) => {
+  const f = await fileAccess(req.params.id as string);
+  const versions = await rows(
+    "SELECT * FROM file_versions WHERE file_id=? ORDER BY version DESC",
+    [f.id],
+  );
+  const events = await rows(
+    "SELECT * FROM audit_log WHERE entity_id=? ORDER BY created_at,id",
+    [f.id],
+  );
+  await sendRecord(
+    req,
+    res,
+    {
+      title: f.name,
+      fields: {
+        文件名: f.name,
+        标签: f.tags || "—",
+        正式文件: f.official ? "是" : "否",
+        创建人: personName(f.created_by),
+      },
+      sections: [
+        {
+          title: "文件版本",
+          rows: versions.map((v) => ({
+            版本: v.version,
+            上传人: personName(v.uploaded_by),
+            时间: v.created_at,
+            说明: v.note,
+          })),
+        },
+        {
+          title: "维护记录",
+          rows: events.map((e) => ({
+            时间: e.created_at,
+            成员: personName(e.actor_id),
+            操作: e.action,
+            说明: e.detail,
+          })),
+        },
+      ],
+    },
+    versions.map((v) => ({
+      name: `V${v.version}-${f.name}`,
+      object_key: v.object_key,
+    })),
+  );
+});
 app.get(base + "/files/:id/content", async (req, res) => {
   const f = await fileAccess(req.params.id as string);
   const v = req.query.version
@@ -350,11 +425,11 @@ app.get(base + "/files/:id/content", async (req, res) => {
   );
 });
 finishHttp(app);
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) void (async () => {
   await initStorage();
   app.listen(
     Number(process.env.PORT || 3004),
     process.env.HOST || "127.0.0.1",
     () => console.log("资料中心服务已启动"),
   );
-}
+})();

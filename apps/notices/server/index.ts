@@ -1,34 +1,47 @@
+import { exposeTelemetry } from "../../../packages/server/telemetry.ts";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { assert, id, textField } from "../../../packages/server/core.ts";
+import {
+  contentType,
+  sendObject,
+  upload,
+  uploadName,
+} from "../../../packages/server/files.ts";
 import { createHttpApp, finishHttp } from "../../../packages/server/http.ts";
 import {
   authenticate,
-  identity,
-  directory,
   checkPeople,
+  directory,
+  identity,
 } from "../../../packages/server/identity.ts";
-import { assert, id, textField } from "../../../packages/server/core.ts";
 import {
-  upload,
-  uploadName,
-  contentType,
-  sendObject,
-} from "../../../packages/server/files.ts";
+  personName,
+  sendRecord,
+} from "../../../packages/server/record-export.ts";
 import {
+  deleteObject,
   initStorage,
   putObject,
-  deleteObject,
 } from "../../../packages/server/storage.ts";
+import { teamObjectKey } from "../../../packages/server/team-context.ts";
+import release from "../package.json";
 import { one, rows, run, transaction, type DB } from "./db.ts";
 export const app = createHttpApp(),
-  base = "/api/notices/v1";
+  base = "/api/notices/v1/teams/:teamId";
 const publisher = () => ["admin", "publisher"].includes(identity().role);
 const manages = (n: any) =>
   identity().role === "admin" ||
   (identity().role === "publisher" && n.author_id === identity().id);
+exposeTelemetry(app,"notices",release.version,()=>one("SELECT 1"),true);
 app.get("/health", async (_req, res) => {
   await one("SELECT 1");
-  res.json({ ok: true, module: "notices", api_version: 1 });
+  res.json({
+    ok: true,
+    module: "notices",
+    version: release.version,
+    api_version: 1,
+  });
 });
 app.use(base, authenticate("notices"));
 async function access(nid: string, db?: DB, manage = false) {
@@ -142,6 +155,39 @@ app.get(base + "/notices/:id", async (req, res) => {
         )
         .map((u) => ({ id: u.id, name: u.name }))
     : [];
+  if (req.query.format) {
+    await sendRecord(
+      req,
+      res,
+      {
+        title: n.title,
+        fields: {
+          状态: (
+            { draft: "草稿", published: "已发布", withdrawn: "已撤回" } as any
+          )[n.status],
+          发布人: personName(n.author_id),
+          正文: n.body,
+          发布时间: n.published_at,
+        },
+        sections: manages(n)
+          ? [
+              {
+                title: "阅读记录",
+                rows: readers.map((r) => ({
+                  成员: personName(r.user_id),
+                  阅读时间: r.read_at,
+                })),
+              },
+            ]
+          : [],
+      },
+      await rows(
+        "SELECT name,object_key FROM attachments WHERE notice_id=? ORDER BY created_at,id",
+        [n.id],
+      ),
+    );
+    return;
+  }
   res.json({
     ...n,
     read_at: read?.read_at,
@@ -258,7 +304,7 @@ app.post(
     assert(req.file, "请选择附件");
     const aid = id(),
       name = uploadName(req.file),
-      key = `notices/${req.params.id}/${aid}/${name}`;
+      key = teamObjectKey("notices", `${req.params.id}/${aid}/${name}`);
     let stored = false;
     try {
       await transaction(async (db) => {
@@ -310,11 +356,11 @@ app.get(base + "/attachments/:id/content", async (req, res) => {
   );
 });
 finishHttp(app);
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) void (async () => {
   await initStorage();
   app.listen(
     Number(process.env.PORT || 3005),
     process.env.HOST || "127.0.0.1",
     () => console.log("通知公告服务已启动"),
   );
-}
+})();

@@ -1,21 +1,21 @@
-import { Link } from "react-router-dom";
 import {
-  FolderKanban,
-  CheckCheck,
   AlertTriangle,
   ArrowUpRight,
+  CheckCheck,
+  FolderKanban,
 } from "lucide-react";
-import { useApp } from "../context";
-import { dateLabel, isOpen, overdue, today } from "../api";
+import { Link } from "react-router-dom";
+import { isOpen, overdue, today } from "../api";
 import {
+  Avatar,
+  Empty,
   PageHeader,
-  StatCard,
   PanelTitle,
   Progress,
-  Avatar,
   ProjectStatusBadge,
-  Empty,
+  StatCard,
 } from "../components/ui";
+import { useApp } from "../context";
 export default function Overview() {
   const { data } = useApp();
   if (data.user.role === "member")
@@ -29,7 +29,7 @@ export default function Overview() {
   const delayed = active.filter((p) => p.due_date < today());
   return (
     <>
-      <PageHeader eyebrow="PROJECT OVERVIEW" title="项目概览" />
+      <PageHeader title="项目概览" />
       <div className="stats-grid">
         <StatCard
           label="在执行项目"

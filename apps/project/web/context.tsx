@@ -1,16 +1,16 @@
 import {
   createContext,
-  useContext,
-  useState,
   useCallback,
+  useContext,
   useEffect,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
-import type { Workspace } from "./types";
-import { api } from "./api";
-import { api as platformApi, onSessionChange } from "../../../packages/web/api";
+import { onSessionChange, api as platformApi } from "../../../packages/web/api";
 import { updateModalStack, type ModalSpec } from "../../../shared/workflow";
+import { api } from "./api";
+import type { Workspace } from "./types";
 interface Context {
   data: Workspace;
   accessError: any;
@@ -22,6 +22,7 @@ interface Context {
     message?: string,
   ) => Promise<any>;
   modal: ModalSpec | null;
+  modals: ModalSpec[];
   modalDepth: number;
   push: (spec: ModalSpec) => void;
   open: (spec: ModalSpec | null) => void;
@@ -124,6 +125,7 @@ export function WorkspaceProvider({
         refresh,
         mutate,
         modal,
+        modals,
         modalDepth: modals.length,
         open,
         push,

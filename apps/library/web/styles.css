@@ -1,0 +1,45 @@
+.oa-library-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 24px;
+}
+.oa-folder-nav {
+  padding: 12px;
+}
+.oa-folder-nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 12px;
+  color: var(--muted);
+  border-radius: 8px;
+  margin-bottom: 3px;
+  text-align: left;
+  font-size: 14px;
+}
+.oa-folder-nav button.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.oa-folder-nav .oa-count {
+  margin-left: auto;
+}
+.oa-folder-nav h3 {
+  font-size: 12px;
+  color: var(--subtle);
+  padding: 10px 12px 4px;
+}
+.oa-library-layout > section {
+  min-width: 0;
+}
+.oa-library-metadata {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 16px;
+}
+.oa-library-metadata > .oa-field {
+  margin-bottom: 0;
+}

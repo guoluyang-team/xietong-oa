@@ -1,35 +1,42 @@
+import archiver from "archiver";
 import { Router } from "express";
 import multer from "multer";
-import { z } from "zod";
 import path from "node:path";
-import archiver from "archiver";
-import { rows, one, run, transaction } from "./db.ts";
+import { z } from "zod";
 import {
-  id,
-  assert,
-  textField,
-  projectAccess,
-  folderAccess,
-  fileAccess,
-  related,
-  activity,
-  checkMember,
-} from "./core.ts";
+  contentType,
+  makePreview,
+  safeName,
+} from "../../../packages/server/files.ts";
+import { identity, identityTeam } from "../../../packages/server/identity.ts";
 import {
-  putObject,
-  getObject,
+  personName,
+  printRecord,
+  sendRecord,
+} from "../../../packages/server/record-export.ts";
+import {
   deleteObject,
+  getObject,
+  putObject,
 } from "../../../packages/server/storage.ts";
+import { teamObjectKey } from "../../../packages/server/team-context.ts";
+import {
+  activity,
+  assert,
+  checkMember,
+  fileAccess,
+  folderAccess,
+  id,
+  projectAccess,
+  related,
+  textField,
+} from "./core.ts";
+import { one, rows, run, transaction } from "./db.ts";
 export const fileRouter = Router();
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 50 * 1024 * 1024, files: 1, fields: 12 },
 });
-import {
-  safeName,
-  contentType,
-  makePreview,
-} from "../../../packages/server/files.ts";
 fileRouter.post("/projects/:id/folders", async (req, res) => {
   const data = z
     .object({
@@ -133,7 +140,10 @@ fileRouter.post(
     assert(name, "文件名无效");
     const fileId = data.file_id || id(),
       versionId = id(),
-      key = `${"projects/" + projectId}/${fileId}/${versionId}/${name}`;
+      key = teamObjectKey(
+        "project",
+        `${projectId}/${fileId}/${versionId}/${name}`,
+      );
     let stored = false,
       previewKey: string | null = null;
     try {
@@ -370,6 +380,50 @@ fileRouter.get("/projects/:id/export", async (req, res) => {
     "SELECT f.*,v.object_key,v.version FROM files f JOIN file_versions v ON v.file_id=f.id WHERE f.project_id=? AND f.folder_id IN (?) AND f.deleted_at IS NULL AND v.version=(SELECT MAX(version) FROM file_versions WHERE file_id=f.id)",
     [p.id, allowed.length ? allowed : ["none"]],
   );
+  const tasks = await rows(
+    "SELECT * FROM tasks WHERE project_id=? ORDER BY due_date,id",
+    [p.id],
+  );
+  const doc = {
+    title: p.name,
+    fields: {
+      编号: p.code,
+      状态: p.status_name,
+      负责人: personName(p.owner_id),
+      开始日期: p.start_date,
+      截止日期: p.due_date,
+      说明: p.description,
+    },
+    sections: [
+      {
+        title: "项目任务",
+        rows: tasks.map((t) => ({
+          名称: t.title,
+          负责人: personName(t.owner_id),
+          状态:
+            (
+              {
+                todo: "未开始",
+                doing: "进行中",
+                review: "待验收",
+                done: "已完成",
+                cancelled: "已取消",
+              } as any
+            )[t.status] || t.status,
+          截止日期: t.due_date,
+        })),
+      },
+    ],
+  };
+  if (req.query.format) {
+    await sendRecord(
+      req,
+      res,
+      doc,
+      files.map((f) => ({ name: f.name, object_key: f.object_key })),
+    );
+    return;
+  }
   res.setHeader("Content-Type", "application/zip");
   res.setHeader(
     "Content-Disposition",
@@ -379,6 +433,18 @@ fileRouter.get("/projects/:id/export", async (req, res) => {
   archive.on("error", () => res.destroy());
   res.on("close", () => archive.abort());
   archive.pipe(res);
+  archive.append(
+    printRecord(
+      doc,
+      {
+        team: identityTeam()?.name || "当前团队",
+        actor: identity().name,
+        at: new Date().toISOString(),
+      },
+      files.map((f) => f.name),
+    ),
+    { name: "项目记录.html" },
+  );
   archive.append(
     JSON.stringify(
       {

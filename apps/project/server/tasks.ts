@@ -1,16 +1,16 @@
-import { canTransitionTask } from "../../../shared/workflow.ts";
 import { Router } from "express";
 import { z } from "zod";
-import { rows, one, run, transaction } from "./db.ts";
+import { canTransitionTask } from "../../../shared/workflow.ts";
 import {
-  id,
-  assert,
-  date,
-  textField,
-  projectAccess,
   activity,
+  assert,
   checkMember,
+  date,
+  id,
+  projectAccess,
+  textField,
 } from "./core.ts";
+import { one, run, transaction } from "./db.ts";
 export const taskRouter = Router();
 const base = {
   title: textField(200),
@@ -150,7 +150,7 @@ taskRouter.post("/tasks/:id/status", async (req, res) => {
   await transaction(async (db) => {
     let t = await one("SELECT * FROM tasks WHERE id=?", [req.params.id], db);
     assert(t, "任务不存在", 404);
-    const p = await projectAccess(t.project_id, res.locals.user, db, true);
+    await projectAccess(t.project_id, res.locals.user, db, true);
     t = await one(
       "SELECT * FROM tasks WHERE id=? FOR UPDATE",
       [req.params.id],
@@ -224,7 +224,7 @@ taskRouter.post("/tasks/:id/block", async (req, res) => {
   await transaction(async (db) => {
     let t = await one("SELECT * FROM tasks WHERE id=?", [req.params.id], db);
     assert(t, "任务不存在", 404);
-    const p = await projectAccess(t.project_id, res.locals.user, db, true);
+    await projectAccess(t.project_id, res.locals.user, db, true);
     t = await one(
       "SELECT * FROM tasks WHERE id=? FOR UPDATE",
       [req.params.id],
@@ -241,7 +241,7 @@ taskRouter.post("/tasks/:id/block", async (req, res) => {
     );
     await activity(
       db,
-      p.id,
+      t.project_id,
       res.locals.user.id,
       data.blocked ? "标记了任务受阻" : "解除了任务阻碍",
       `${t.title}；${data.reason}`,

@@ -1,36 +1,33 @@
-import { useState } from "react";
-import { DownloadLink } from "../components/DownloadLink";
-import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowUpRight,
-  Plus,
-  AlertTriangle,
-  Download,
-  Users,
   FolderOpen,
   LockKeyhole,
+  Plus,
+  Users,
 } from "lucide-react";
-import { useApp } from "../context";
-import { API_BASE, dateLabel, isOpen, overdue, today } from "../api";
-import { type Project } from "../types";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { RecordActions } from "../../../../packages/web/RecordActions";
+import { Form } from "../../../../packages/web/ui";
+import { dateLabel, isOpen, overdue } from "../api";
 import {
-  Button,
-  Badge,
+  ActivityList,
   Avatar,
   AvatarGroup,
-  ProjectStatusBadge,
-  Progress,
-  PanelTitle,
-  ActivityList,
+  Badge,
+  Button,
   Empty,
-  TaskTable,
   Field,
-  MemberSelect,
+  PanelTitle,
+  Progress,
+  ProjectStatusBadge,
+  TaskTable,
 } from "../components/ui";
+import { useApp } from "../context";
+import { type Project } from "../types";
+import Files from "./Files";
 import ProjectChat from "./ProjectChat";
 import Tasks from "./Tasks";
-import Files from "./Files";
 export default function ProjectDetail() {
   const { id } = useParams();
   const { data, open } = useApp();
@@ -105,6 +102,17 @@ export default function ProjectDetail() {
           )}
         </div>
       </div>
+      <RecordActions
+        module="project"
+        path={"/projects/" + p.id + "/export"}
+        name={p.name}
+      />
+      {!data.users.some((u) => u.id === p.owner_id && u.active) &&
+        !readOnly && (
+          <div className="info-banner">
+            项目负责人已无访问权限，请由项目管理员在项目设置中重新指定负责人。
+          </div>
+        )}
       {readOnly && (
         <div className="info-banner">
           <LockKeyhole size={17} />
@@ -263,93 +271,98 @@ function ProjectSettings({
   canManage: boolean;
   readOnly: boolean;
 }) {
-  const { data, mutate, toast, open } = useApp();
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+  const { data, mutate, open } = useApp();
   return (
     <div className="settings-columns">
       <section className="panel">
         <PanelTitle title="基本信息" />
-        <form
-          className="settings-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setBusy(true);
-            setError("");
-            const f = new FormData(e.currentTarget);
-            try {
-              await mutate(
-                `/projects/${p.id}`,
-                Object.fromEntries(f),
-                "PATCH",
-                "项目信息已更新",
-              );
-            } catch (e) {
-              setError((e as Error).message);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <fieldset disabled={!canManage || readOnly || busy}>
-            <Field label="项目名称" required>
-              <input
-                name="name"
-                defaultValue={p.name}
-                required
-                maxLength={160}
-              />
-            </Field>
-            <Field label="项目目标与工作范围">
-              <textarea
-                name="description"
-                defaultValue={p.description}
-                rows={4}
-              />
-            </Field>
-            <Field label="客户 / 主管单位">
-              <input name="organization" defaultValue={p.organization} />
-            </Field>
-            <div className="form-grid">
-              <Field label="开始日期">
+        <div className="settings-form">
+          {canManage && !readOnly ? (
+            <Form
+              submit="保存项目设置"
+              onSubmit={async (f) => {
+                await mutate(
+                  `/projects/${p.id}`,
+                  Object.fromEntries(f),
+                  "PATCH",
+                  "项目信息已更新",
+                );
+              }}
+            >
+              <Field label="项目名称" required>
                 <input
-                  type="date"
-                  name="start_date"
-                  defaultValue={p.start_date}
+                  name="name"
+                  defaultValue={p.name}
                   required
+                  maxLength={160}
                 />
               </Field>
-              <Field label="计划结束日期">
-                <input
-                  type="date"
-                  name="due_date"
-                  defaultValue={p.due_date}
-                  required
+              <Field label="项目目标与工作范围">
+                <textarea
+                  name="description"
+                  defaultValue={p.description}
+                  rows={4}
                 />
               </Field>
-            </div>
-            {error && <div className="form-error">{error}</div>}
-            {canManage && !readOnly && (
-              <Button disabled={busy} type="submit">
-                {busy ? "保存中…" : "保存项目设置"}
-              </Button>
-            )}
-          </fieldset>
-        </form>
+              <Field label="客户 / 主管单位">
+                <input name="organization" defaultValue={p.organization} />
+              </Field>
+              <div className="form-grid">
+                <Field label="开始日期" required>
+                  <input
+                    type="date"
+                    name="start_date"
+                    defaultValue={p.start_date}
+                    required
+                  />
+                </Field>
+                <Field label="计划结束日期" required>
+                  <input
+                    type="date"
+                    name="due_date"
+                    defaultValue={p.due_date}
+                    required
+                  />
+                </Field>
+              </div>
+            </Form>
+          ) : (
+            <>
+              <Field label="项目名称" optional={false}>
+                <p className="oa-field-value">{p.name}</p>
+              </Field>
+              <Field label="项目目标与工作范围" optional={false}>
+                <p className="oa-field-value">{p.description || "—"}</p>
+              </Field>
+              <Field label="客户 / 主管单位" optional={false}>
+                <p className="oa-field-value">{p.organization || "—"}</p>
+              </Field>
+              <div className="form-grid">
+                <Field label="开始日期" optional={false}>
+                  <p className="oa-field-value">{p.start_date}</p>
+                </Field>
+                <Field label="计划结束日期" optional={false}>
+                  <p className="oa-field-value">{p.due_date}</p>
+                </Field>
+              </div>
+            </>
+          )}
+        </div>
       </section>
       <div>
         <section className="panel">
           <PanelTitle title="项目成员" />
           <div className="settings-card-body">
             <p>管理项目参与者、移交工作和负责人。</p>
-            <Button
-              variant="secondary"
-              disabled={!canManage || readOnly}
-              onClick={() => open({ kind: "members", projectId: p.id })}
-            >
-              <Users size={16} />
-              管理成员
-            </Button>
+            {canManage && !readOnly && (
+              <Button
+                variant="secondary"
+                onClick={() => open({ kind: "members", projectId: p.id })}
+              >
+                <Users size={16} />
+                管理成员
+              </Button>
+            )}
           </div>
         </section>
         <section className="panel">
