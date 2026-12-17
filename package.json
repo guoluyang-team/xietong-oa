@@ -9,7 +9,7 @@
     "db:migrate": "tsx scripts/oa-database.ts",
     "build": "tsc --noEmit && tsx scripts/oa-build.ts && tsx scripts/oa-app-sdk.ts",
     "start": "tsx apps/gateway/index.ts",
-    "test": "tsx --test --test-concurrency=1 tests/oa*.test.ts tests/timeline.test.ts tests/navigation.test.ts",
+    "test": "tsx --test --test-concurrency=1 \"tests/**/*.test.ts\"",
     "format": "prettier --write apps packages scripts/oa-*.ts",
     "db:provision": "tsx scripts/oa-database.ts provision",
     "verify:artifacts": "tsx scripts/oa-verify-artifacts.ts",

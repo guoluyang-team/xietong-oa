@@ -1,0 +1,146 @@
+# PR 自动检查：每次开 PR、往 PR 推新提交、或者 main 有新提交时，GitHub 自动运行下面的检查。
+# 一个 workflow（工作流）由多个 job（任务）组成；没有 needs 的 job 会在各自的虚拟机里同时运行。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# 默认的 GITHUB_TOKEN 只给“读代码”权限，检查过程不能改仓库。
+permissions:
+  contents: read
+
+# 同一个 PR（或同一分支）推了新提交时，取消还在跑的旧检查，只看最新的结果。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# 第三方 Action 固定到提交 SHA（后面注释是对应版本），避免标签被改指向别的代码。
+# Dependabot（#8）会按周检查这些 Action 的新版本。
+jobs:
+  typecheck:
+    name: 类型检查
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24 # 与 Dockerfile 的 node:24 一致
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+
+  build:
+    name: 构建
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+  # 测试在 macOS 上运行：测试夹具固定使用 macOS seatbelt 沙箱（sandbox-exec）启动真实应用，
+  # 并用 'user'@'localhost' 建数据库账号，所以数据库要和测试在同一台机器上。
+  # GitHub 的 service container（服务容器）只能在 Linux 上用，这里改为直接下载
+  # 与 scripts/setup-mysql.sh 相同的 MySQL 9.7.1 并校验 MD5 后在本机启动。
+  test:
+    name: 测试
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      MYSQL_VERSION: 9.7.1
+      MYSQL_MD5: 60840ed22f6d15e97fce0b6b5f1cb831
+      # 注意：不要把 MYSQL_HOST 设在 job 级别。mysql 命令行客户端也会读取这个变量，
+      # 会忽略 --socket 改走 TCP 3306，导致下面的初始化步骤连不上。
+      DB_PORT: 3307
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 缓存 MySQL 安装包
+        id: mysql-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/mysql.tar.gz
+          key: mysql-${{ env.MYSQL_VERSION }}-macos15-arm64-${{ env.MYSQL_MD5 }}
+
+      - name: 下载 MySQL（与 setup-mysql.sh 同一版本和校验值）
+        if: steps.mysql-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 3 \
+            "https://cdn.mysql.com/archives/mysql-9.7/mysql-${MYSQL_VERSION}-macos15-arm64.tar.gz" \
+            -o "$RUNNER_TEMP/mysql.tar.gz"
+
+      - name: 启动临时 MySQL
+        run: |
+          test "$(md5 -q "$RUNNER_TEMP/mysql.tar.gz")" = "$MYSQL_MD5"
+          tar -xzf "$RUNNER_TEMP/mysql.tar.gz" -C "$RUNNER_TEMP"
+          base="$RUNNER_TEMP/mysql-${MYSQL_VERSION}-macos15-arm64"
+          data="$RUNNER_TEMP/mysql-data"
+          "$base/bin/mysqld" --no-defaults --initialize-insecure --basedir="$base" --datadir="$data"
+          "$base/bin/mysqld" --no-defaults --basedir="$base" --datadir="$data" \
+            --port="$DB_PORT" --bind-address=127.0.0.1 --socket="$RUNNER_TEMP/mysql.sock" \
+            --mysqlx=OFF --skip-log-bin --default-time-zone=+08:00 \
+            > "$RUNNER_TEMP/mysqld.log" 2>&1 &
+          # 等待 MySQL 可以连接（最多 60 秒）
+          ready=false
+          for _ in $(seq 1 60); do
+            if "$base/bin/mysql" -uroot --socket="$RUNNER_TEMP/mysql.sock" -e "SELECT 1" >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then
+            cat "$RUNNER_TEMP/mysqld.log"
+            exit 1
+          fi
+          # 每次运行随机生成 root 密码，只保存在本次运行的环境变量里，不进仓库、不进日志。
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          "$base/bin/mysql" -uroot --socket="$RUNNER_TEMP/mysql.sock" \
+            -e "ALTER USER 'root'@'localhost' IDENTIFIED BY '$password'; CREATE USER 'root'@'%' IDENTIFIED BY '$password'; GRANT ALL ON *.* TO 'root'@'%' WITH GRANT OPTION; SELECT VERSION();"
+          echo "OA_APP_DB_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+
+      - name: 生成本次运行的随机测试密钥
+        run: |
+          for name in OA_MONITOR_KEY DEMO_PASSWORD DEMO_OPS_PASSWORD; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - run: npm ci
+      # 测试会把仓库里的应用打成安装包再安装，需要先有 dist/web 下的前端构建产物。
+      - run: npm run build
+      - run: npm test
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: ${{ env.DB_PORT }}
+          OA_APP_DB_ADMIN_USER: root
+
+      - name: 失败时上传 MySQL 与沙箱日志
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-logs
+          path: |
+            ${{ runner.temp }}/mysqld.log
+            .runtime/*.log
+          if-no-files-found: ignore
+          retention-days: 7

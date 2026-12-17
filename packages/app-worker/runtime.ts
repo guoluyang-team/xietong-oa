@@ -315,6 +315,16 @@ export async function startRuntime(r: AppResource) {
   const runner = `const fs=require('node:fs');const {app}=require('./server.cjs');if(!app||typeof app.listen!=='function')throw Error('Application must export app');const server=app.listen(process.env.OA_APP_HTTP_SOCKET,error=>{if(error)throw error;fs.chmodSync(process.env.OA_APP_HTTP_SOCKET,0o666);});process.on('SIGTERM',()=>server.close(()=>process.exit(0)));`;
   await rm(path.join(pkg, "runner.cjs"), { force: true });
   await writeFile(path.join(pkg, "runner.cjs"), runner, { mode: 0o444 });
+  // Node 24.21+ throws when a parent package.json exists but the sandbox denies reading it.
+  // A package-local package.json stops that lookup; a signed package's own file is kept.
+  try {
+    await writeFile(path.join(pkg, "package.json"), "{}\n", {
+      mode: 0o444,
+      flag: "wx",
+    });
+  } catch (e: any) {
+    if (e.code !== "EEXIST") throw e;
+  }
   const driver =
     process.env.OA_APP_RUNTIME_DRIVER ||
     (process.platform === "darwin" ? "seatbelt" : "docker");
