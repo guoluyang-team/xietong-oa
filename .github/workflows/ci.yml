@@ -159,6 +159,25 @@ jobs:
       - run: npm ci
       # 测试会把仓库里的应用打成安装包再安装，需要先有 dist/web 下的前端构建产物。
       - run: npm run build
+      - name: 诊断应用启动（临时，确认后删除）
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: ${{ env.DB_PORT }}
+          OA_APP_DB_ADMIN_USER: root
+        run: |
+          mkdir -p "$RUNNER_TEMP/rtlogs"
+          ( while true; do
+              find .runtime -name runtime.log -size +0 2>/dev/null | while read -r f; do cp "$f" "$RUNNER_TEMP/rtlogs/$(echo "$f" | tr / _)"; done
+              sleep 0.2
+            done ) &
+          watcher=$!
+          npx tsx --test tests/oa.marketplace.test.ts > "$RUNNER_TEMP/diag-test.log" 2>&1 || true
+          kill "$watcher" || true
+          grep -E '^ℹ (tests|pass|fail)' "$RUNNER_TEMP/diag-test.log" || true
+          for f in "$RUNNER_TEMP"/rtlogs/*; do echo "== $f"; head -60 "$f"; done
+          echo "== sandbox denials"
+          log show --style compact --last 5m --predicate 'sender == "Sandbox"' 2>/dev/null | grep -i deny | head -80 || true
+
       - run: npm test
         env:
           MYSQL_HOST: 127.0.0.1
