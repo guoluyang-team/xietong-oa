@@ -1,7 +1,8 @@
-import { createDatabase } from "../packages/server/db.ts";
-import { id, localDay } from "../packages/server/core.ts";
-import { putObject } from "../packages/server/storage.ts";
 import { cents, money } from "../apps/finance/server/money.ts";
+import { id, localDay } from "../packages/server/core.ts";
+import { createDatabase } from "../packages/server/db.ts";
+import { putObject } from "../packages/server/storage.ts";
+import { teamObjectKey } from "../packages/server/team-context.ts";
 
 export async function seedFinance(
   db: Pick<ReturnType<typeof createDatabase>, "one" | "rows" | "run">,
@@ -63,11 +64,19 @@ export async function seedFinance(
       day = localDay(),
       category = categories.find((c) => c.name === example.category)!;
     await db.run(
-      "INSERT INTO expenses(id,code,title,description,applicant_id,status,total) VALUES(?,?,?,?,?,'draft',?)",
+      "INSERT INTO expenses(id,code,title,project_name,description,applicant_id,status,total) VALUES(?,?,?,?,?,?,'draft',?)",
       [
         eid,
         `BX-${day.replaceAll("-", "")}-${String(index + 1).padStart(3, "0")}`,
         example.title,
+        [
+          "研发样机试制",
+          "华东客户现场交付",
+          "华东客户现场交付",
+          "",
+          "实验室设备更新",
+          "",
+        ][index],
         "",
         actors.applicant,
         example.amount,
@@ -95,7 +104,7 @@ export async function seedFinance(
         position === 0 ? ["费用发票.txt", "支付记录.txt"] : ["费用发票.txt"];
       for (const name of names) {
         const rid = id(),
-          key = `finance/${eid}/${rid}/${name}`;
+          key = teamObjectKey("finance", `${eid}/${rid}/${name}`);
         const body = Buffer.from(
           `${description}\n金额：${amount} 元\n日期：${day}\n`,
         );

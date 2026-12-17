@@ -1,45 +1,58 @@
-import { SectionNav } from "../../../packages/web/AppShell";
+import manifest from "../../../packages/contracts/manifests/finance.json";
 import {
-  financeViews,
-  expenseActions,
-  expenseStates,
-  canReadExpense,
-  financeStatusOptions,
-  canApply,
-} from "../shared/policy";
-import React, { useState, useEffect, useRef } from "react";
-import {
+  ArrowUpRight,
+  Download as DownloadIcon,
+  FileText,
+  Paperclip,
   Plus,
   Search,
-  FileText,
-  Trash2,
-  ArrowUpRight,
   Settings2,
-  Download as DownloadIcon,
-  Paperclip,
+  Trash2,
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { SectionNav } from "../../../packages/web/AppShell";
+import { RecordActions } from "../../../packages/web/RecordActions";
 import {
-  useModule,
-  ModuleFrame,
+  WorkflowNotice,
+  WorkflowReadiness,
+} from "../../../packages/web/WorkflowNotice";
+import {
+  amount,
+  api,
+  bytes,
+  dateLabel,
+  today,
+} from "../../../packages/web/api";
+import {
+  usePagedList,
+  useRememberedView,
+} from "../../../packages/web/list-state";
+import "../../../packages/web/styles.css";
+import {
+  Badge,
   Button,
+  DialogActions,
+  Download,
   Field,
+  FilePreview,
   Form,
   Modal,
-  Badge,
-  Empty,
-  Download,
-  FilePreview,
+  ModuleFrame,
+  useModule,
 } from "../../../packages/web/ui";
 import {
-  api,
-  today,
-  amount,
-  dateLabel,
-  bytes,
-} from "../../../packages/web/api";
-import "../../../packages/web/styles.css";
-import "./styles.css";
+  canApply,
+  expenseActions,
+  expenseStates,
+  financeStatusOptions,
+  financeViews,
+} from "../shared/policy";
+import { ListTools } from "./ListTools";
+import { ListResultState } from "../../../packages/web/ListResultState";
+import { Payments } from "./Payments";
 import { ReceiptPicker } from "./ReceiptPicker";
+import { expenseStages } from "./stages";
+import "./styles.css";
 const status = Object.fromEntries(
   Object.entries(expenseStates).map(([k, v]) => [k, [v.label, v.tone]]),
 );
@@ -51,22 +64,56 @@ const actionLabels: Record<string, string> = {
   "return-supplement": "要求补充材料",
   post: "报销记账",
   confirm: "确认到账",
-  "report-payment": "反馈未到账",
 };
 export default function App() {
   const state = useModule("finance"),
     { data, act } = state;
   const initialQuery = new URLSearchParams(location.search);
   const [tab, setTab] = useState(initialQuery.get("view") || ""),
-    [query, setQuery] = useState(""),
-    [filter, setFilter] = useState(initialQuery.get("status") || ""),
+    [query, setQueryValue] = useState(""),
+    [filter, setFilterValue] = useState(initialQuery.get("status") || ""),
     [edit, setEdit] = useState<any>(undefined),
     [detail, setDetail] = useState<any>(null),
+    [supplement, setSupplement] = useState<any>(null),
     [action, setAction] = useState(""),
     [preview, setPreview] = useState<any>(null),
     [categories, setCategories] = useState(false),
     [error, setError] = useState(""),
-    [page, setPage] = useState(1);
+    [page, setPage] = useState(1),
+    [scope, setScopeValue] = useState("all"),
+    [sort, setSortValue] = useState("updated"),
+    [late, setLateValue] = useState(false);
+  const [paymentCreating, setPaymentCreating] = useState(false);
+  const [paymentOpenId, setPaymentOpenId] = useState(
+    new URLSearchParams(location.search).get("payment") || "",
+  );
+  const setQuery = (value: string) => {
+    setPage(1);
+    setQueryValue(value);
+  };
+  const setFilter = (value: string) => {
+    setPage(1);
+    setFilterValue(value);
+  };
+  const setScope = (value: string) => {
+    setPage(1);
+    setScopeValue(value);
+  };
+  const setSort = (value: string) => {
+    setPage(1);
+    setSortValue(value);
+  };
+  const setLate = (value: boolean) => {
+    setPage(1);
+    setLateValue(value);
+  };
+  const clearFilters = () => {
+    setQuery("");
+    setFilter("");
+    setScope("all");
+    setLate(false);
+    setPage(1);
+  };
   const sequence = useRef(0);
   const previousIdentity = useRef<string | null>(null);
   const views = financeViews(data?.user.role || "member"),
@@ -77,18 +124,45 @@ export default function App() {
   const activeFilter = statusOptions.some((option) => option.id === filter)
     ? filter
     : "";
-  const expenses = data?.expenses || [];
-  const source = data
-    ? expenses.filter((expense: any) => canReadExpense(data.user, expense))
-    : [];
+  const {
+    result: list,
+    error: listError,
+    loading: listLoading,
+    retry: retryList,
+  } = usePagedList(
+    "finance",
+    "/expenses",
+    {
+      q: query,
+      status: activeFilter,
+      page,
+      scope,
+      sort,
+      late: late ? "1" : "0",
+    },
+    data,
+  );
+  const expenses = list?.items || [],
+    visible = expenses;
   const person = (id: string) =>
     data?.users.find((u: any) => u.id === id)?.name || "成员";
-  const visible = source.filter(
-    (e: any) =>
-      (!activeFilter || e.status === activeFilter) &&
-      (e.title + e.code + e.project_name + person(e.applicant_id))
-        .toLowerCase()
-        .includes(query.toLowerCase()),
+  useRememberedView(
+    "finance-expenses",
+    uid,
+    { tab, query, filter, page, scope, sort, late },
+    (v) => {
+      setTab(initialQuery.get("view") || v.tab || "");
+      setQuery(v.query || "");
+      setFilter(initialQuery.get("status") || v.filter || "");
+      setScope(
+        initialQuery.get("scope") ||
+          (initialQuery.get("status") ? "all" : v.scope || "all"),
+      );
+      setSort(v.sort || "updated");
+      setLate(!!v.late);
+      setPage(v.page || 1);
+    },
+    { scope: role === "member" ? "mine" : "actionable" },
   );
   const allowed = detail && data ? expenseActions(data.user, detail) : null;
   async function open(id: string) {
@@ -109,11 +183,9 @@ export default function App() {
     }
   }
   useEffect(() => {
-    setPage(1);
-  }, [activeTab, query, activeFilter]);
-  useEffect(() => {
     if (!data) return;
     const params = new URLSearchParams({ view: activeTab });
+    if (activeTab === "payments") return;
     if (activeTab === "expenses" && activeFilter)
       params.set("status", activeFilter);
     window.history.replaceState(null, "", `${location.pathname}?${params}`);
@@ -122,9 +194,12 @@ export default function App() {
     ++sequence.current;
     setDetail(null);
     setEdit(undefined);
+    setSupplement(null);
     setAction("");
     setPreview(null);
     setCategories(false);
+    setPaymentCreating(false);
+    setPaymentOpenId("");
     if (previousIdentity.current && previousIdentity.current !== uid) {
       setTab("");
       setFilter("");
@@ -134,71 +209,35 @@ export default function App() {
     setError("");
   }, [uid, role]);
   useEffect(() => {
-    if (!detail || !data) return;
-    const latest = expenses.find((e: any) => e.id === detail.id);
-    if (!latest) {
-      ++sequence.current;
-      setDetail(null);
-      setAction("");
-      setPreview(null);
-    } else if (
-      latest.revision !== detail.revision &&
-      !action &&
-      edit === undefined
-    )
+    if (detail && !action && edit === undefined && !supplement)
       void open(detail.id);
   }, [data]);
-  const renderReceipt = (r: any) => (
-    <div className="oa-file-line" key={r.id}>
-      <FileText size={18} />
-      <div>
-        <button className="oa-text-link" onClick={() => setPreview(r)}>
-          {r.name}
-        </button>
-        <small className="oa-sub">
-          {r.kind === "supplement" ? "补充材料 · " : ""}
-          {bytes(r.size)}
-        </small>
-      </div>
-      <Download
-        module="finance"
-        path={"/receipts/" + r.id + "/content?download=1"}
-        name={r.name}
-      >
-        <DownloadIcon size={15} />
-        下载
-      </Download>
-      {role === "member" && (
-        <button
-          className="oa-icon"
-          disabled={!allowed?.edit}
-          aria-label={"移除" + r.name}
-          onClick={() => setAction("receipt:" + r.id)}
-        >
-          <Trash2 size={16} />
-        </button>
-      )}
-    </div>
-  );
-  const pageCount = Math.max(1, Math.ceil(visible.length / 20)),
+  const pageCount = Math.max(1, Math.ceil((list?.total || 0) / 20)),
     currentPage = Math.min(page, pageCount),
-    pageItems = visible.slice((currentPage - 1) * 20, currentPage * 20);
+    pageItems = visible;
   return (
     <ModuleFrame
+      title={manifest.name}
       module="finance"
       state={state}
       actions={
         <>
-          {role === "admin" && (
+          {role === "admin" && activeTab !== "ledger" && (
             <Button secondary onClick={() => setCategories(true)}>
               <Settings2 size={15} />
               费用类别
             </Button>
           )}
-          {role === "member" && (
-            <Button onClick={() => setEdit(null)}>
+          {data && canApply(data.user) && activeTab !== "ledger" && (
+            <Button
+              onClick={() =>
+                activeTab === "payments"
+                  ? setPaymentCreating(true)
+                  : setEdit(null)
+              }
+            >
               <Plus size={16} />
-              新建申请
+              {activeTab === "payments" ? "新建付款申请" : "新建报销申请"}
             </Button>
           )}
         </>
@@ -214,14 +253,25 @@ export default function App() {
               onChange={setTab}
             />
           )}
+          {activeTab === "expenses" && canApply(data.user) && (
+            <WorkflowReadiness
+              canApply={canApply}
+              people={data.users}
+              applicantId={uid!}
+              roles={[
+                { role: "admin", label: "审核人" },
+                { role: "accountant", label: "财务人员" },
+              ]}
+            />
+          )}
           {error && (
             <div className="oa-error" role="alert">
               {error}
             </div>
           )}
           {activeTab === "ledger" ? (
-            <Ledger data={data} open={open} />
-          ) : (
+            <Ledger data={data} open={open} openPayment={setPaymentOpenId} />
+          ) : activeTab === "payments" ? null : (
             <div className="oa-panel finance-expenses">
               <nav className="finance-status-tabs" aria-label="报销状态">
                 {[{ id: "", label: "全部" }, ...statusOptions].map((option) => (
@@ -235,11 +285,14 @@ export default function App() {
                   >
                     {option.label}
                     <span>
-                      {option.id
-                        ? source.filter(
-                            (expense: any) => expense.status === option.id,
-                          ).length
-                        : source.length}
+                      {!list
+                        ? "—"
+                        : option.id
+                          ? list?.counts[option.id] || 0
+                          : Object.values(list?.counts || {}).reduce(
+                              (a: number, b: any) => a + Number(b),
+                              0,
+                            )}
                     </span>
                   </button>
                 ))}
@@ -258,20 +311,19 @@ export default function App() {
                     onChange={(event) => setQuery(event.target.value)}
                   />
                 </div>
-                <button
-                  className="oa-text-link"
-                  disabled={!query}
-                  onClick={() => setQuery("")}
-                >
+                <ListTools
+                  {...{ scope, setScope, sort, setSort, late, setLate }}
+                />
+                <button className="oa-text-link" onClick={clearFilters}>
                   清除
                 </button>
               </div>
-              <div className="oa-table-wrap oa-finance-table">
+              <div className="oa-table-wrap oa-data-table oa-finance-table">
                 <table className="oa-table">
                   <thead>
                     <tr>
                       <th>申请事项</th>
-                      {role !== "member" && <th>申请人</th>}
+                      <th>申请人</th>
                       <th>申请日期</th>
                       <th className="finance-amount-column">金额（元）</th>
                       <th>状态</th>
@@ -290,9 +342,7 @@ export default function App() {
                           </button>
                           <span className="oa-sub">{expense.code}</span>
                         </td>
-                        {role !== "member" && (
-                          <td>{person(expense.applicant_id)}</td>
-                        )}
+                        <td>{person(expense.applicant_id)}</td>
                         <td>{expense.created_at.slice(0, 10)}</td>
                         <td className="oa-money">{amount(expense.total)}</td>
                         <td>
@@ -312,14 +362,22 @@ export default function App() {
                     ))}
                     {!visible.length && (
                       <tr>
-                        <td colSpan={role === "member" ? 5 : 6}>
-                          <Empty>
-                            {query
-                              ? "没有找到匹配的报销单"
-                              : activeFilter
-                                ? `暂无${expenseStates[activeFilter as keyof typeof expenseStates].label}的报销单`
-                                : "暂无报销单"}
-                          </Empty>
+                        <td colSpan={6}>
+                          <ListResultState
+                            loading={listLoading}
+                            error={listError}
+                            retry={retryList}
+                            filtered={
+                              !!(
+                                query ||
+                                activeFilter ||
+                                scope !== "all" ||
+                                late
+                              )
+                            }
+                            clear={clearFilters}
+                            empty="暂无报销单"
+                          />
                         </td>
                       </tr>
                     )}
@@ -328,18 +386,22 @@ export default function App() {
               </div>
               <div className="oa-pagination">
                 <span>
-                  共 {visible.length} 笔 · {currentPage} / {pageCount} 页
+                  {list
+                    ? `共 ${list.total} 笔 · ${currentPage} / ${pageCount} 页`
+                    : listLoading
+                      ? "正在加载…"
+                      : "列表未加载"}
                 </span>
                 <Button
                   secondary
-                  disabled={currentPage === 1}
+                  disabled={!list || currentPage === 1}
                   onClick={() => setPage(currentPage - 1)}
                 >
                   上一页
                 </Button>
                 <Button
                   secondary
-                  disabled={currentPage === pageCount}
+                  disabled={!list || currentPage === pageCount}
                   onClick={() => setPage(currentPage + 1)}
                 >
                   下一页
@@ -349,13 +411,36 @@ export default function App() {
           )}
         </>
       )}
+      {data && (activeTab === "payments" || paymentOpenId) && (
+        <Payments
+          state={state}
+          active={activeTab === "payments"}
+          creating={paymentCreating}
+          closeCreate={() => setPaymentCreating(false)}
+          openId={paymentOpenId}
+          closeOpen={() => setPaymentOpenId("")}
+        />
+      )}
       {edit !== undefined && data && canApply(data.user) && (
         <ExpenseEditor
           state={state}
           expense={edit}
+          onPreview={setPreview}
           close={() => setEdit(undefined)}
           saved={async (id) => {
             setEdit(undefined);
+            await open(id);
+          }}
+        />
+      )}
+      {supplement && data && canApply(data.user) && (
+        <SupplementEditor
+          expense={supplement}
+          act={act}
+          onPreview={setPreview}
+          close={() => setSupplement(null)}
+          saved={async (id) => {
+            setSupplement(null);
             await open(id);
           }}
         />
@@ -371,6 +456,11 @@ export default function App() {
             setDetail(null);
           }}
         >
+          <RecordActions
+            module="finance"
+            path={"/expenses/" + detail.id}
+            name={detail.code}
+          />
           <div className="finance-detail-summary">
             <div>
               <span>申请金额</span>
@@ -380,6 +470,13 @@ export default function App() {
               {status[detail.status][0]}
             </Badge>
           </div>
+          <WorkflowNotice
+            canApply={canApply}
+            stage={expenseStages[detail.status]}
+            applicantId={detail.applicant_id}
+            people={data.users}
+            note={detail.return_reason}
+          />
           <div className="oa-detail-meta finance-detail-meta">
             <div>
               <small>申请人</small>
@@ -389,20 +486,13 @@ export default function App() {
               <small>申请日期</small>
               {detail.created_at.slice(0, 10)}
             </div>
-            <div>
-              <small>审核人</small>
-              {detail.reviewed_by ? person(detail.reviewed_by) : "—"}
-            </div>
-            <div>
-              <small>关联项目</small>
-              {detail.project_name || "未关联"}
-            </div>
           </div>
+          <Field label="项目名称">
+            <p className="oa-field-value">{detail.project_name || "—"}</p>
+          </Field>
           <section className="finance-description" aria-label="申请说明">
             <h3 className="oa-section-title">申请说明</h3>
-            <p className="finance-note-text">
-              {detail.description || "未填写"}
-            </p>
+            <p className="finance-note-text">{detail.description || "—"}</p>
           </section>
           <h3 className="oa-section-title">费用明细</h3>
           <div className="finance-line-list">
@@ -434,95 +524,40 @@ export default function App() {
                       <Paperclip size={15} />
                       费用凭证 <Badge>{receipts.length}</Badge>
                     </h4>
-                    {receipts.map(renderReceipt)}
-                    {!receipts.length && (
-                      <p className="oa-muted">尚未添加凭证</p>
-                    )}
-                    {role === "member" && (
-                      <ReceiptUpload
-                        expense={detail}
-                        item={item}
-                        index={index}
-                        editable={!!(allowed?.edit || allowed?.supplement)}
-                        act={act}
-                        refresh={() => open(detail.id)}
-                      />
-                    )}
+                    <ReceiptList receipts={receipts} onPreview={setPreview} />
                   </div>
                 </section>
               );
             })}
           </div>
-          <div className="finance-notes">
-            <section aria-label="退回或补充要求">
-              <h3 className="oa-section-title">退回 / 补充要求</h3>
-              <p className="finance-note-text">
-                {detail.return_reason || "无"}
-              </p>
+
+          {["posted", "archived"].includes(detail.status) && (
+            <section className="finance-payment" aria-label="付款信息">
+              <h3 className="oa-section-title">付款信息</h3>
+              <div className="oa-detail-meta">
+                <div>
+                  <small>实际报销日期</small>
+                  {detail.payment_date || "—"}
+                </div>
+                <div>
+                  <small>办理人</small>
+                  {detail.paid_by ? person(detail.paid_by) : "—"}
+                </div>
+                {detail.status === "archived" && (
+                  <div>
+                    <small>确认到账时间</small>
+                    {dateLabel(detail.confirmed_at)}
+                  </div>
+                )}
+                <div className="finance-payment-reference">
+                  <small>付款流水 / 备注</small>
+                  {detail.payment_reference || "—"}
+                </div>
+              </div>
             </section>
-            <section aria-label="补充说明">
-              {role === "member" ? (
-                <Form
-                  key={detail.id + ":" + detail.supplement_round}
-                  submit="提交补充材料"
-                  disabled={!allowed?.supplement}
-                  onSubmit={async (f) => {
-                    await act(
-                      "/expenses/" + detail.id + "/supplement",
-                      { note: f.get("note") },
-                      "POST",
-                      "补充材料已交财务",
-                      { "If-Match": String(detail.revision) },
-                    );
-                    setDetail(null);
-                  }}
-                >
-                  <Field label="补充说明">
-                    <textarea
-                      className="finance-note-text"
-                      name="note"
-                      rows={3}
-                      maxLength={4000}
-                      defaultValue={detail.supplement_note || ""}
-                      placeholder="未填写"
-                    />
-                  </Field>
-                </Form>
-              ) : (
-                <>
-                  <h3 className="oa-section-title">补充说明</h3>
-                  <p className="finance-note-text">
-                    {detail.supplement_note || "未填写"}
-                  </p>
-                </>
-              )}
-            </section>
-          </div>
-          <section className="finance-payment" aria-label="付款信息">
-            <h3 className="oa-section-title">付款信息</h3>
-            <div className="oa-detail-meta">
-              <div>
-                <small>实际报销日期</small>
-                {detail.payment_date || "—"}
-              </div>
-              <div>
-                <small>办理人</small>
-                {detail.paid_by ? person(detail.paid_by) : "—"}
-              </div>
-              <div>
-                <small>确认到账时间</small>
-                {detail.confirmed_at ? dateLabel(detail.confirmed_at) : "—"}
-              </div>
-              <div className="finance-payment-reference">
-                <small>付款流水 / 备注</small>
-                {detail.payment_reference || "未填写"}
-              </div>
-            </div>
-          </section>
+          )}
           <section className="finance-history" aria-label="处理记录">
-            <h3 className="oa-section-title">
-              处理记录 <Badge>{detail.history.length}</Badge>
-            </h3>
+            <h3 className="oa-section-title">处理记录</h3>
             <ul className="oa-history">
               {detail.history.length === 0 && (
                 <li className="finance-history-empty">暂无处理记录</li>
@@ -540,12 +575,11 @@ export default function App() {
               ))}
             </ul>
           </section>
-          <footer className="oa-form-actions finance-actions">
-            {role === "member" && (
-              <>
+          {allowed && Object.values(allowed).some(Boolean) && (
+            <DialogActions>
+              {allowed.edit && (
                 <Button
                   secondary
-                  disabled={!allowed?.edit}
                   onClick={() => {
                     setEdit(detail);
                     setDetail(null);
@@ -553,98 +587,72 @@ export default function App() {
                 >
                   编辑申请
                 </Button>
+              )}
+              {allowed.submit && (
+                <Button onClick={() => setAction("submit")}>提交审核</Button>
+              )}
+              {allowed.supplement && (
                 <Button
-                  disabled={!allowed?.submit}
-                  onClick={() => setAction("submit")}
+                  onClick={() => {
+                    setSupplement(detail);
+                    setDetail(null);
+                  }}
                 >
-                  提交审核
+                  补充材料
                 </Button>
-              </>
-            )}
-            {role === "admin" && (
-              <>
-                <Button
-                  secondary
-                  danger
-                  disabled={!allowed?.review}
-                  onClick={() => setAction("reject")}
-                >
-                  退回修改
-                </Button>
-                <Button
-                  disabled={!allowed?.review}
-                  onClick={() => setAction("approve")}
-                >
-                  审核通过
-                </Button>
-              </>
-            )}
-            {role === "accountant" && (
-              <>
-                <Button
-                  secondary
-                  danger
-                  disabled={!allowed?.return}
-                  onClick={() => setAction("return-draft")}
-                >
-                  退回重审
-                </Button>
-                <Button
-                  secondary
-                  disabled={!allowed?.return || detail.status !== "approved"}
-                  onClick={() => setAction("return-supplement")}
-                >
-                  要求补充材料
-                </Button>
-              </>
-            )}
-            {role === "accountant" && (
-              <Button
-                disabled={!allowed?.post}
-                onClick={() => setAction("post")}
-              >
-                报销记账
-              </Button>
-            )}
-            {role === "member" && (
-              <Button
-                secondary
-                disabled={!allowed?.report}
-                onClick={() => setAction("report-payment")}
-              >
-                反馈未到账
-              </Button>
-            )}
-            {role === "member" && (
-              <Button
-                disabled={!allowed?.confirm}
-                onClick={() => setAction("confirm")}
-              >
-                确认到账
-              </Button>
-            )}
-          </footer>
+              )}
+              {allowed.review && (
+                <>
+                  <Button secondary danger onClick={() => setAction("reject")}>
+                    退回修改
+                  </Button>
+                  <Button onClick={() => setAction("approve")}>审核通过</Button>
+                </>
+              )}
+              {allowed.return && (
+                <>
+                  <Button
+                    secondary
+                    danger
+                    onClick={() => setAction("return-draft")}
+                  >
+                    退回重审
+                  </Button>
+                  {detail.status === "approved" && (
+                    <Button
+                      secondary
+                      onClick={() => setAction("return-supplement")}
+                    >
+                      要求补充材料
+                    </Button>
+                  )}
+                </>
+              )}
+              {allowed.post && (
+                <Button onClick={() => setAction("post")}>报销记账</Button>
+              )}
+              {allowed.confirm && (
+                <Button onClick={() => setAction("confirm")}>确认到账</Button>
+              )}
+            </DialogActions>
+          )}
         </Modal>
       )}
       {action && detail && (
-        <Modal
-          title={
-            action.startsWith("receipt:") ? "移除凭证" : actionLabels[action]
-          }
-          onClose={() => setAction("")}
-        >
+        <Modal title={actionLabels[action]} onClose={() => setAction("")}>
           <Form
-            submit={
-              action.startsWith("receipt:") ? "移除凭证" : actionLabels[action]
-            }
+            submit={actionLabels[action]}
+            submitDanger={[
+              "reject",
+              "return-draft",
+              "return-supplement",
+            ].includes(action)}
             onCancel={() => setAction("")}
             onSubmit={async (f) => {
               const eid = detail.id;
               let path = "/expenses/" + eid + "/" + action,
                 body: any = {};
-              if (action.startsWith("receipt:"))
-                path = "/receipts/" + action.slice(8);
-              else if (["approve", "reject"].includes(action)) {
+              if (["approve", "reject"].includes(action)) {
                 path = "/expenses/" + eid + "/review";
                 body = {
                   approve: action === "approve",
@@ -660,15 +668,9 @@ export default function App() {
                   payment_reference: f.get("payment_reference"),
                   note: f.get("note") || "",
                 };
-              else if (action === "report-payment")
-                body = { note: f.get("note") };
-              await act(
-                path,
-                body,
-                action.startsWith("receipt:") ? "DELETE" : "POST",
-                "操作已完成",
-                { "If-Match": String(detail.revision) },
-              );
+              await act(path, body, "POST", "操作已完成", {
+                "If-Match": String(detail.revision),
+              });
               setAction("");
               setDetail(null);
               setPreview(null);
@@ -678,6 +680,18 @@ export default function App() {
               <strong>{detail.title}</strong>
               <span>¥ {amount(detail.total)}</span>
             </div>
+            {action === "confirm" && (
+              <div className="oa-detail-meta">
+                <div>
+                  <small>实际报销日期</small>
+                  {detail.payment_date}
+                </div>
+                <div>
+                  <small>付款流水 / 备注</small>
+                  {detail.payment_reference}
+                </div>
+              </div>
+            )}
             {action === "post" && (
               <>
                 <Field label="实际报销日期">
@@ -716,7 +730,6 @@ export default function App() {
               "return-draft",
               "return-supplement",
               "post",
-              "report-payment",
             ].includes(action) && (
               <Field
                 label={
@@ -724,9 +737,7 @@ export default function App() {
                     ? "需要补充的材料及原因"
                     : ["reject", "return-draft"].includes(action)
                       ? "退回原因"
-                      : action === "report-payment"
-                        ? "未到账情况说明"
-                        : "处理说明（选填）"
+                      : "处理说明"
                 }
               >
                 <textarea
@@ -736,7 +747,6 @@ export default function App() {
                     "reject",
                     "return-draft",
                     "return-supplement",
-                    "report-payment",
                   ].includes(action)}
                   rows={3}
                 />
@@ -747,6 +757,15 @@ export default function App() {
       )}
       {preview && (
         <Modal title={preview.name} wide onClose={() => setPreview(null)}>
+          <div className="finance-preview-toolbar">
+            <Download
+              module="finance"
+              path={"/receipts/" + preview.id + "/content?download=1"}
+              name={preview.name}
+            >
+              <DownloadIcon size={15} /> 下载凭证
+            </Download>
+          </div>
           <FilePreview
             module="finance"
             path={"/receipts/" + preview.id + "/content"}
@@ -770,33 +789,88 @@ function totalOf(items: any[], field = "total") {
   const sum = items.reduce((s, i) => s + cents(String(i[field])), 0n);
   return amount(String(sum / 100n) + "." + String(sum % 100n).padStart(2, "0"));
 }
-function ReceiptUpload({
+function ReceiptList({
+  receipts,
+  onPreview,
+  onRemove,
+}: {
+  receipts: any[];
+  onPreview: (receipt: any) => void;
+  onRemove?: (receipt: any) => void;
+}) {
+  return (
+    <>
+      {receipts.length === 0 && <p className="oa-muted">暂无凭证</p>}
+      {receipts.map((receipt) => (
+        <div className="oa-file-line" key={receipt.id}>
+          <FileText size={18} />
+          <div>
+            <button
+              type="button"
+              className="oa-text-link"
+              onClick={() => onPreview(receipt)}
+            >
+              {receipt.name}
+            </button>
+            <small>{bytes(receipt.size)}</small>
+          </div>
+          <Download
+            module="finance"
+            path={"/receipts/" + receipt.id + "/content?download=1"}
+            name={receipt.name}
+          >
+            <DownloadIcon size={15} />
+            下载
+          </Download>
+          {onRemove && (
+            <button
+              type="button"
+              className="oa-icon"
+              aria-label={"移除" + receipt.name}
+              onClick={() => onRemove(receipt)}
+            >
+              <Trash2 size={16} />
+            </button>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+function SupplementEditor({
   expense,
-  item,
-  index,
-  editable,
   act,
-  refresh,
+  onPreview,
+  close,
+  saved,
 }: {
   expense: any;
-  item: any;
-  index: number;
-  editable: boolean;
   act: ReturnType<typeof useModule>["act"];
-  refresh: () => Promise<void>;
+  onPreview: (receipt: any) => void;
+  close: () => void;
+  saved: (id: string) => Promise<void>;
 }) {
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<Record<string, File[]>>({});
+  const [receipts, setReceipts] = useState<any[]>(expense.receipts);
+  const [revision, setRevision] = useState(expense.revision);
   return (
-    <div className="finance-receipt-upload">
+    <Modal title="补充材料" subtitle={expense.code} wide onClose={close}>
       <Form
-        submit="上传凭证"
-        disabled={!editable}
-        submitDisabled={!files.length}
-        onSubmit={async () => {
-          if (!files.length) throw new Error("请先添加凭证文件");
-          let revision = expense.revision;
-          try {
-            for (const file of files) {
+        submit="提交补充材料"
+        onCancel={close}
+        onSubmit={async (form) => {
+          const note = String(form.get("note") || "").trim();
+          const pending = Object.values(files).flat();
+          const uploadedThisRound = receipts.some(
+            (receipt) =>
+              receipt.kind === "supplement" &&
+              receipt.supplement_round === expense.supplement_round,
+          );
+          if (!note && !pending.length && !uploadedThisRound)
+            throw new Error("请填写补充说明或添加凭证");
+          let currentRevision = revision;
+          for (const item of expense.items) {
+            for (const file of files[item.id] || []) {
               const body = new FormData();
               body.set("file", file);
               const result = await act(
@@ -804,23 +878,99 @@ function ReceiptUpload({
                 body,
                 "POST",
                 "凭证已上传",
-                { "If-Match": String(revision) },
+                { "If-Match": String(currentRevision) },
               );
-              revision = result.revision;
-              setFiles((pending) => pending.filter((f) => f !== file));
+              currentRevision = result.revision;
+              setRevision(currentRevision);
+              setReceipts((old) => [
+                ...old,
+                {
+                  id: result.id,
+                  expense_item_id: item.id,
+                  name: file.name,
+                  size: file.size,
+                  mime_type: file.type,
+                  kind: "supplement",
+                  supplement_round: expense.supplement_round,
+                },
+              ]);
+              setFiles((old) => ({
+                ...old,
+                [item.id]: (old[item.id] || []).filter(
+                  (value) => value !== file,
+                ),
+              }));
             }
-          } finally {
-            await refresh();
           }
+          await act(
+            `/expenses/${expense.id}/supplement`,
+            { note },
+            "POST",
+            "补充材料已交财务",
+            { "If-Match": String(currentRevision) },
+          );
+          await saved(expense.id);
         }}
       >
-        <ReceiptPicker
-          label={`第${index + 1}项费用凭证`}
-          files={files}
-          onChange={setFiles}
-        />
+        <div className="finance-action-summary">
+          <strong>{expense.title}</strong>
+          <span>¥ {amount(expense.total)}</span>
+        </div>
+        <section className="finance-description" aria-label="补充要求">
+          <h3 className="oa-section-title">补充要求</h3>
+          <p className="finance-note-text">{expense.return_reason || "—"}</p>
+        </section>
+        <h3 className="oa-section-title">费用明细</h3>
+        <div className="finance-line-list">
+          {expense.items.map((item: any, index: number) => (
+            <section
+              className="finance-line-card"
+              key={item.id}
+              aria-label={`第${index + 1}项费用明细`}
+            >
+              <header>
+                <div>
+                  <span className="finance-line-index">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <strong>{item.category_name}</strong>
+                  <small>{item.expense_date}</small>
+                </div>
+                <strong className="oa-money">¥ {amount(item.amount)}</strong>
+              </header>
+              <p className="finance-line-description">{item.description}</p>
+              <div className="finance-line-receipts">
+                <h4>
+                  <Paperclip size={15} />
+                  费用凭证
+                </h4>
+                <ReceiptList
+                  receipts={receipts.filter(
+                    (receipt) => receipt.expense_item_id === item.id,
+                  )}
+                  onPreview={onPreview}
+                />
+                <ReceiptPicker
+                  label={`第${index + 1}项费用凭证`}
+                  files={files[item.id] || []}
+                  onChange={(value) =>
+                    setFiles((old) => ({ ...old, [item.id]: value }))
+                  }
+                />
+              </div>
+            </section>
+          ))}
+        </div>
+        <Field label="补充说明">
+          <textarea
+            name="note"
+            className="finance-note-text"
+            rows={3}
+            maxLength={4000}
+          />
+        </Field>
       </Form>
-    </div>
+    </Modal>
   );
 }
 function ExpenseEditor({
@@ -828,11 +978,13 @@ function ExpenseEditor({
   expense,
   close,
   saved,
+  onPreview,
 }: {
   state: any;
   expense: any;
   close: () => void;
   saved: (id: string) => Promise<void>;
+  onPreview: (receipt: any) => void;
 }) {
   const { data, act } = state;
   const active = data.categories.filter((c: any) => c.active);
@@ -852,293 +1004,381 @@ function ExpenseEditor({
         files: [],
       })) || [blank()],
   );
-  const [project, setProject] = useState(expense?.project_id || ""),
-    [projects, setProjects] = useState<any[]>([]),
-    [projectError, setProjectError] = useState("");
   const [draftId, setDraftId] = useState(expense?.id || ""),
     [draftRevision, setDraftRevision] = useState(expense?.revision);
   const [savedReceipts, setSavedReceipts] = useState<any[]>(
     expense?.receipts || [],
   );
-  useEffect(() => {
-    void api("project", "/references")
-      .then(setProjects)
-      .catch((e) => {
-        if (e.status !== 403)
-          setProjectError("项目列表暂时不可用，可以先保存不关联项目的报销。");
-      });
-  }, []);
+  const [removing, setRemoving] = useState<any>(null);
   const update = (index: number, key: string, value: string | File[]) =>
     setItems((old) =>
       old.map((item, i) => (i === index ? { ...item, [key]: value } : item)),
     );
   return (
-    <Modal title={expense ? "编辑报销单" : "新建报销单"} wide onClose={close}>
-      <Form
-        submit="保存草稿"
-        onCancel={close}
-        onSubmit={async (f) => {
-          const payload = {
-            title: f.get("title"),
-            description: f.get("description"),
-            project_id: project || null,
-            items: items.map(
-              ({ id, category_id, expense_date, description, amount }) => ({
-                ...(id ? { id } : {}),
-                category_id,
-                expense_date,
-                description,
-                amount,
-              }),
-            ),
-          };
-          const result = await act(
-            draftId ? "/expenses/" + draftId : "/expenses",
-            payload,
-            draftId ? "PATCH" : "POST",
-            "草稿已保存",
-            draftId ? { "If-Match": String(draftRevision) } : {},
-          );
-          const eid = draftId || result.id;
-          setDraftId(eid);
-          let revision = result.revision;
-          setDraftRevision(revision);
-          setItems((old) =>
-            old.map((item, index) => ({ ...item, id: result.items[index].id })),
-          );
-          for (let index = 0; index < items.length; index++) {
-            const item = items[index],
-              itemId = result.items[index].id;
-            for (const file of item.files as File[]) {
-              const body = new FormData();
-              body.set("file", file);
-              const uploaded = await act(
-                `/expenses/${eid}/items/${itemId}/receipts`,
-                body,
+    <>
+      <Modal title={expense ? "编辑报销单" : "新建报销单"} wide onClose={close}>
+        <Form
+          draft={{
+            key: "expense:" + (expense?.id || "new"),
+            revision: expense?.revision,
+            serverId: expense ? undefined : draftId,
+            openSaved: saved,
+            extra: items.map(({ files, ...item }) => ({ ...item, files: [] })),
+            restoreExtra: (v) => {
+              if (Array.isArray(v)) setItems(v);
+            },
+          }}
+          submit="提交审核"
+          secondarySubmit={{ label: "保存草稿", value: "draft" }}
+          onCancel={close}
+          onSubmit={async (f, intent) => {
+            const payload = {
+              title: f.get("title"),
+              project_name: f.get("project_name"),
+              description: f.get("description"),
+              items: items.map(
+                ({ id, category_id, expense_date, description, amount }) => ({
+                  ...(id ? { id } : {}),
+                  category_id,
+                  expense_date,
+                  description,
+                  amount,
+                }),
+              ),
+            };
+            const result = await act(
+              draftId ? "/expenses/" + draftId : "/expenses",
+              payload,
+              draftId ? "PATCH" : "POST",
+              "草稿已保存",
+              draftId ? { "If-Match": String(draftRevision) } : {},
+            );
+            const eid = draftId || result.id;
+            setDraftId(eid);
+            let revision = result.revision;
+            setDraftRevision(revision);
+            setItems((old) =>
+              old.map((item, index) => ({
+                ...item,
+                id: result.items[index].id,
+              })),
+            );
+            for (let index = 0; index < items.length; index++) {
+              const item = items[index],
+                itemId = result.items[index].id;
+              for (const file of item.files as File[]) {
+                const body = new FormData();
+                body.set("file", file);
+                const uploaded = await act(
+                  `/expenses/${eid}/items/${itemId}/receipts`,
+                  body,
+                  "POST",
+                  "凭证已上传",
+                  { "If-Match": String(revision) },
+                );
+                revision = uploaded.revision;
+                setDraftRevision(revision);
+                setSavedReceipts((old) => [
+                  ...old,
+                  {
+                    id: uploaded.id,
+                    expense_item_id: itemId,
+                    name: file.name,
+                    size: file.size,
+                    mime_type: file.type,
+                  },
+                ]);
+                setItems((old) =>
+                  old.map((current) =>
+                    current.clientKey === item.clientKey
+                      ? {
+                          ...current,
+                          files: current.files.filter((f: File) => f !== file),
+                        }
+                      : current,
+                  ),
+                );
+              }
+            }
+            if (intent !== "draft") {
+              await act(
+                "/expenses/" + eid + "/submit",
+                {},
                 "POST",
-                "凭证已上传",
-                { "If-Match": String(revision) },
-              );
-              revision = uploaded.revision;
-              setDraftRevision(revision);
-              setSavedReceipts((old) => [
-                ...old,
-                { id: uploaded.id, expense_item_id: itemId, name: file.name },
-              ]);
-              setItems((old) =>
-                old.map((current) =>
-                  current.clientKey === item.clientKey
-                    ? {
-                        ...current,
-                        files: current.files.filter((f: File) => f !== file),
-                      }
-                    : current,
-                ),
+                "已提交审核",
+                {
+                  "If-Match": String(revision),
+                },
               );
             }
-          }
-          await saved(eid);
-        }}
-      >
-        <Field label="报销主题">
-          <input
-            name="title"
-            defaultValue={expense?.title}
-            maxLength={160}
-            required
-            placeholder="例如：客户现场差旅报销"
-          />
-        </Field>
-        <Field label="关联项目">
-          <select value={project} onChange={(e) => setProject(e.target.value)}>
-            <option value="">不关联项目</option>
-            {expense?.project_id &&
-              !projects.some((p) => p.id === expense.project_id) && (
-                <option value={expense.project_id}>
-                  {expense.project_name}
-                </option>
-              )}
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="申请说明">
-          <textarea
-            className="finance-note-text"
-            name="description"
-            defaultValue={expense?.description}
-            maxLength={4000}
-            rows={3}
-          />
-        </Field>
-        {projectError && <p className="oa-muted">{projectError}</p>}
-        <h3 className="oa-section-title">费用明细</h3>
-        <div className="finance-line-list">
-          {items.map((item, index) => {
-            const receipts = savedReceipts.filter(
-              (r: any) => r.expense_item_id === item.id,
-            );
-            return (
-              <section
-                className="finance-line-card"
-                key={item.clientKey}
-                aria-label={`第${index + 1}项费用`}
-              >
-                <header>
-                  <strong>
-                    <span className="finance-line-index">
-                      {String(index + 1).padStart(2, "0")}
-                    </span>
-                    费用明细
-                  </strong>
-                  <button
-                    type="button"
-                    className="oa-icon"
-                    disabled={items.length === 1 || receipts.length > 0}
-                    aria-label={`删除第${index + 1}项费用`}
-                    onClick={() =>
-                      setItems((old) => old.filter((_, i) => i !== index))
-                    }
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </header>
-                <div className="finance-line-fields">
-                  <Field label="费用类别">
-                    <select
-                      aria-label={`第${index + 1}项费用类别`}
-                      required
-                      value={item.category_id}
-                      onChange={(e) =>
-                        update(index, "category_id", e.target.value)
+            await saved(eid);
+          }}
+        >
+          <Field label="报销主题">
+            <input
+              name="title"
+              defaultValue={expense?.title}
+              maxLength={160}
+              required
+              placeholder="例如：客户现场差旅报销"
+            />
+          </Field>
+          <Field label="项目名称">
+            <input
+              name="project_name"
+              maxLength={160}
+              defaultValue={expense?.project_name || ""}
+            />
+          </Field>
+          <Field label="申请说明">
+            <textarea
+              className="finance-note-text"
+              name="description"
+              defaultValue={expense?.description}
+              maxLength={4000}
+              rows={3}
+            />
+          </Field>
+          <h3 className="oa-section-title">费用明细</h3>
+          <div className="finance-line-list">
+            {items.map((item, index) => {
+              const receipts = savedReceipts.filter(
+                (r: any) => r.expense_item_id === item.id,
+              );
+              return (
+                <section
+                  className="finance-line-card"
+                  key={item.clientKey}
+                  aria-label={`第${index + 1}项费用`}
+                >
+                  <header>
+                    <strong>
+                      <span className="finance-line-index">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      费用明细
+                    </strong>
+                    <button
+                      type="button"
+                      className="oa-icon"
+                      disabled={items.length === 1 || receipts.length > 0}
+                      aria-label={`删除第${index + 1}项费用`}
+                      onClick={() =>
+                        setItems((old) => old.filter((_, i) => i !== index))
                       }
                     >
-                      <option value="">请选择</option>
-                      {active.map((c: any) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="发生日期">
+                      <Trash2 size={16} />
+                    </button>
+                  </header>
+                  <div className="finance-line-fields">
+                    <Field label="费用类别">
+                      <select
+                        aria-label={`第${index + 1}项费用类别`}
+                        required
+                        value={item.category_id}
+                        onChange={(e) =>
+                          update(index, "category_id", e.target.value)
+                        }
+                      >
+                        <option value="">请选择</option>
+                        {active.map((c: any) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="发生日期">
+                      <input
+                        aria-label={`第${index + 1}项发生日期`}
+                        type="date"
+                        required
+                        max={today()}
+                        value={item.expense_date}
+                        onChange={(e) =>
+                          update(index, "expense_date", e.target.value)
+                        }
+                      />
+                    </Field>
+                    <Field label="金额（元）">
+                      <input
+                        aria-label={`第${index + 1}项金额`}
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        pattern="[0-9]+(\.[0-9]{1,2})?"
+                        placeholder="0.00"
+                        value={item.amount}
+                        onChange={(e) =>
+                          update(index, "amount", e.target.value)
+                        }
+                      />
+                    </Field>
+                  </div>
+                  <Field label="费用说明">
                     <input
-                      aria-label={`第${index + 1}项发生日期`}
-                      type="date"
+                      aria-label={`第${index + 1}项费用说明`}
                       required
-                      max={today()}
-                      value={item.expense_date}
+                      maxLength={300}
+                      value={item.description}
+                      placeholder="例如：高铁车票、酒店住宿"
                       onChange={(e) =>
-                        update(index, "expense_date", e.target.value)
+                        update(index, "description", e.target.value)
                       }
                     />
                   </Field>
-                  <Field label="金额（元）">
-                    <input
-                      aria-label={`第${index + 1}项金额`}
-                      type="text"
-                      inputMode="decimal"
-                      required
-                      pattern="[0-9]+(\.[0-9]{1,2})?"
-                      placeholder="0.00"
-                      value={item.amount}
-                      onChange={(e) => update(index, "amount", e.target.value)}
+                  <div className="finance-line-receipts">
+                    <h4>
+                      <Paperclip size={15} />
+                      费用凭证 <small>提交时必填</small>
+                    </h4>
+                    <ReceiptList
+                      receipts={receipts}
+                      onPreview={onPreview}
+                      onRemove={setRemoving}
                     />
-                  </Field>
-                </div>
-                <Field label="费用说明">
-                  <input
-                    aria-label={`第${index + 1}项费用说明`}
-                    required
-                    maxLength={300}
-                    value={item.description}
-                    placeholder="例如：高铁车票、酒店住宿"
-                    onChange={(e) =>
-                      update(index, "description", e.target.value)
-                    }
-                  />
-                </Field>
-                <div className="finance-line-receipts">
-                  <h4>
-                    <Paperclip size={15} />
-                    费用凭证
-                  </h4>
-                  {receipts.map((r: any) => (
-                    <p key={r.id} className="oa-muted">
-                      <Paperclip size={13} /> {r.name}
-                    </p>
-                  ))}
-                  <ReceiptPicker
-                    label={`第${index + 1}项费用凭证`}
-                    files={item.files}
-                    onChange={(files) => update(index, "files", files)}
-                  />
-                </div>
-              </section>
-            );
-          })}
-        </div>
-        <div className="oa-toolbar" style={{ marginTop: 15 }}>
-          <Button
-            type="button"
-            secondary
-            disabled={items.length >= 100}
-            onClick={() => setItems((old) => [...old, blank()])}
-          >
-            <Plus size={15} />
-            添加明细
-          </Button>
-          <div
-            className="oa-total"
-            style={{ marginLeft: "auto", marginTop: 0 }}
-          >
-            <span>合计</span>¥ {totalOf(items, "amount")}
+                    <ReceiptPicker
+                      label={`第${index + 1}项费用凭证`}
+                      files={item.files}
+                      onChange={(files) => update(index, "files", files)}
+                    />
+                  </div>
+                </section>
+              );
+            })}
           </div>
-        </div>
-      </Form>
-    </Modal>
+          <div className="oa-toolbar" style={{ marginTop: 15 }}>
+            <Button
+              type="button"
+              secondary
+              disabled={items.length >= 100}
+              onClick={() => setItems((old) => [...old, blank()])}
+            >
+              <Plus size={15} />
+              添加明细
+            </Button>
+            <div
+              className="oa-total"
+              style={{ marginLeft: "auto", marginTop: 0 }}
+            >
+              <span>合计</span>¥ {totalOf(items, "amount")}
+            </div>
+          </div>
+        </Form>
+      </Modal>
+      {removing && (
+        <Modal title="移除凭证" onClose={() => setRemoving(null)}>
+          <Form
+            submit="移除凭证"
+            submitDanger
+            onCancel={() => setRemoving(null)}
+            onSubmit={async () => {
+              const result = await act(
+                "/receipts/" + removing.id,
+                {},
+                "DELETE",
+                "凭证已移除",
+                {
+                  "If-Match": String(draftRevision),
+                },
+              );
+              setDraftRevision(result.revision);
+              setSavedReceipts((old) =>
+                old.filter((receipt) => receipt.id !== removing.id),
+              );
+              setRemoving(null);
+            }}
+          >
+            <p>{removing.name}</p>
+          </Form>
+        </Modal>
+      )}
+    </>
   );
 }
 function Ledger({
   data,
   open,
+  openPayment,
 }: {
   data: any;
   open: (id: string) => Promise<void>;
+  openPayment: (id: string) => void;
 }) {
-  const [from, setFrom] = useState(""),
-    [to, setTo] = useState(""),
-    [category, setCategory] = useState(""),
-    [applicant, setApplicant] = useState(""),
-    [ledger, setLedger] = useState<any>(null),
-    [error, setError] = useState("");
-  const query = new URLSearchParams({
+  const [source, updateSource] = useState(""),
+    [page, setPage] = useState(1);
+  const [from, updateFrom] = useState(""),
+    [to, updateTo] = useState(""),
+    [category, updateCategory] = useState(""),
+    [applicant, updateApplicant] = useState("");
+  const setSource = (value: string) => {
+    updateSource(value);
+    setPage(1);
+  };
+  const setFrom = (value: string) => {
+    updateFrom(value);
+    setPage(1);
+  };
+  const setTo = (value: string) => {
+    updateTo(value);
+    setPage(1);
+  };
+  const setCategory = (value: string) => {
+    updateCategory(value);
+    setPage(1);
+  };
+  const setApplicant = (value: string) => {
+    updateApplicant(value);
+    setPage(1);
+  };
+  useRememberedView(
+    "finance-ledger",
+    data.user.id,
+    { source, from, to, category, applicant, page },
+    (v) => {
+      setSource(v.source || "");
+      setFrom(v.from || "");
+      setTo(v.to || "");
+      setCategory(v.category || "");
+      setApplicant(v.applicant || "");
+      setPage(v.page || 1);
+    },
+  );
+  const queryValues = {
+    page: String(page),
+    ...(source ? { source } : {}),
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
     ...(category ? { category_id: category } : {}),
     ...(applicant ? { applicant_id: applicant } : {}),
-  }).toString();
-  useEffect(() => {
-    let valid = true;
-    setError("");
-    setLedger(null);
-    void api("finance", "/ledger?" + query)
-      .then((d) => {
-        if (valid) setLedger(d);
-      })
-      .catch((e) => {
-        if (valid) setError(e.message);
-      });
-    return () => {
-      valid = false;
-    };
-  }, [query, data.expenses]);
+  };
+  const query = new URLSearchParams(queryValues).toString();
+  const {
+    result: ledger,
+    error,
+    loading,
+    retry,
+  } = usePagedList("finance", "/spending-ledger", queryValues, data);
+  const clearFilters = () => {
+    setSource("");
+    setFrom("");
+    setTo("");
+    setCategory("");
+    setApplicant("");
+    setPage(1);
+  };
   return (
     <>
       <div className="oa-toolbar">
+        <select
+          aria-label="台账来源"
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
+        >
+          <option value="">全部来源</option>
+          <option value="expenses">垫付报销</option>
+          <option value="payments">对公支付</option>
+        </select>
         <input
           aria-label="台账开始日期"
           type="date"
@@ -1178,38 +1418,41 @@ function Ledger({
             </option>
           ))}
         </select>
+        <button className="oa-text-link" onClick={clearFilters}>
+          清除筛选
+        </button>
         <div style={{ marginLeft: "auto" }}>
           <Download
             module="finance"
-            path={"/ledger?" + query + "&format=csv"}
-            name="费用台账.csv"
+            path={"/spending-ledger?" + query + "&format=csv"}
+            name="支出台账.csv"
           >
             <DownloadIcon size={15} />
             导出台账
           </Download>
         </div>
       </div>
-      {error && <div className="oa-error">{error}</div>}
       <div className="oa-panel">
         <div className="oa-panel-heading">
-          <h3>费用台账</h3>
+          <h3>支出台账</h3>
           <span>
             合计{" "}
             <strong style={{ color: "#059669", marginLeft: 10 }}>
-              ¥ {amount(ledger?.total || "0.00")}
+              {ledger ? `¥ ${amount(ledger.total)}` : "—"}
             </strong>
           </span>
         </div>
-        <div className="oa-table-wrap">
+        <div className="oa-table-wrap finance-spending-table">
           <table className="oa-table">
             <thead>
               <tr>
                 <th>记账日期</th>
-                <th>报销单号</th>
+                <th>来源</th>
+                <th>单号</th>
+                <th>收款对象</th>
                 <th>申请人</th>
                 <th>费用类别</th>
-                <th>明细</th>
-                <th>关联项目</th>
+                <th>费用内容</th>
                 <th style={{ textAlign: "right" }}>金额（元）</th>
               </tr>
             </thead>
@@ -1217,34 +1460,73 @@ function Ledger({
               {ledger?.entries.map((e: any, i: number) => (
                 <tr key={e.id + ":" + i}>
                   <td>{e.posting_date}</td>
+                  <td>{e.source === "payments" ? "对公支付" : "垫付报销"}</td>
                   <td>
                     <button
                       className="oa-text-link"
-                      onClick={() => void open(e.expense_id)}
+                      onClick={() =>
+                        e.source === "payments"
+                          ? openPayment(e.request_id)
+                          : void open(e.request_id)
+                      }
                     >
                       {e.code}
                     </button>
                   </td>
+                  <td>{e.payee}</td>
                   <td>
                     {data.users.find((u: any) => u.id === e.applicant_id)?.name}
                   </td>
                   <td>{e.category_name}</td>
-                  <td>{e.description}</td>
-                  <td>{e.project_name || "未关联"}</td>
+                  <td>
+                    <span className="finance-ledger-content">
+                      {e.description}
+                    </span>
+                  </td>
                   <td className="oa-money">{amount(e.amount)}</td>
                 </tr>
               ))}
               {!ledger?.entries.length && (
                 <tr>
-                  <td colSpan={7}>
-                    <Empty>
-                      {ledger ? "此范围内暂无记账记录" : "正在加载…"}
-                    </Empty>
+                  <td colSpan={8}>
+                    <ListResultState
+                      loading={loading}
+                      error={error}
+                      retry={retry}
+                      filtered={
+                        !!(source || from || to || category || applicant)
+                      }
+                      clear={clearFilters}
+                      empty="暂无记账记录"
+                    />
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
+        </div>
+        <div className="oa-pagination">
+          <span>
+            {ledger
+              ? `共 ${ledger.totalRows} 条 · ${ledger.page} / ${Math.max(1, Math.ceil(ledger.totalRows / 20))} 页`
+              : loading
+                ? "正在加载…"
+                : "列表未加载"}
+          </span>
+          <Button
+            secondary
+            disabled={!ledger || ledger.page <= 1}
+            onClick={() => setPage(ledger.page - 1)}
+          >
+            上一页
+          </Button>
+          <Button
+            secondary
+            disabled={!ledger || ledger.page * 20 >= ledger.totalRows}
+            onClick={() => setPage(ledger.page + 1)}
+          >
+            下一页
+          </Button>
         </div>
       </div>
     </>

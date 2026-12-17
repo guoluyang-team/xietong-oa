@@ -1,48 +1,64 @@
-import {
-  canReadExpense,
-  canAccount,
-  canReview,
-  canApply,
-  expenseActions,
-} from "../shared/policy.ts";
+import { exposeTelemetry } from "../../../packages/server/telemetry.ts";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import {
+  assert,
+  date,
+  id,
+  localDay,
+  textField,
+} from "../../../packages/server/core.ts";
+import {
+  contentType,
+  sendObject,
+  upload,
+  uploadName,
+} from "../../../packages/server/files.ts";
 import { createHttpApp, finishHttp } from "../../../packages/server/http.ts";
 import {
   authenticate,
-  identity,
   directory,
+  identity,
 } from "../../../packages/server/identity.ts";
 import {
-  assert,
-  id,
-  textField,
-  date,
-  localDay,
-  HttpError,
-} from "../../../packages/server/core.ts";
+  historyRows,
+  personName,
+  sendRecord,
+} from "../../../packages/server/record-export.ts";
 import {
-  upload,
-  uploadName,
-  contentType,
-  sendObject,
-} from "../../../packages/server/files.ts";
-import {
+  deleteObject,
   initStorage,
   putObject,
-  deleteObject,
 } from "../../../packages/server/storage.ts";
+import { teamObjectKey } from "../../../packages/server/team-context.ts";
+import release from "../package.json";
+import {
+  canAccount,
+  canApply,
+  canReadExpense,
+  canReview,
+} from "../shared/policy.ts";
 import { one, rows, run, transaction, type DB } from "./db.ts";
+import { initializeCategories } from "./defaults.ts";
+import { registerFinanceLists } from "./lists.ts";
 import { cents, money } from "./money.ts";
+import { registerPayments } from "./payments.ts";
 export const app = createHttpApp(),
-  base = "/api/finance/v1";
+  base = "/api/finance/v1/teams/:teamId";
 const accountant = () => canAccount(identity());
 const reviewer = () => canReview(identity());
+exposeTelemetry(app,"finance",release.version,()=>one("SELECT 1"),true);
 app.get("/health", async (_req, res) => {
   await one("SELECT 1");
-  res.json({ ok: true, module: "finance", api_version: 1 });
+  res.json({
+    ok: true,
+    module: "finance",
+    version: release.version,
+    api_version: 1,
+  });
 });
 app.use(base, authenticate("finance"));
+registerFinanceLists(app);
 async function access(
   eid: string,
   db?: DB,
@@ -125,33 +141,12 @@ const itemSchema = z
 const expenseSchema = z
   .object({
     title: textField(160),
+    project_name: z.string().trim().max(160).default(""),
     description: z.string().max(4000).default(""),
-    project_id: z.uuid().nullable().default(null),
     items: z.array(itemSchema).min(1).max(100),
   })
   .strict();
-async function projectReference(pid: string | null, cookie: string) {
-  if (!pid) return { id: null, name: "", code: "" };
-  let response: Response;
-  try {
-    response = await fetch(
-      (process.env.OA_PROJECT_URL || "http://127.0.0.1:3003") +
-        "/api/project/v1/references",
-      { headers: { Cookie: cookie }, signal: AbortSignal.timeout(4000) },
-    );
-  } catch {
-    throw new HttpError(503, "项目服务暂时不可用，请稍后关联项目");
-  }
-  assert(
-    response.ok,
-    "无法读取项目，请检查项目模块权限",
-    response.status === 403 ? 403 : 503,
-  );
-  const projects = (await response.json()) as any[],
-    p = projects.find((p) => p.id === pid);
-  assert(p, "不能关联没有访问权限的项目", 403);
-  return p;
-}
+
 async function saveItems(
   db: DB,
   eid: string,
@@ -232,37 +227,20 @@ async function saveItems(
   await run("UPDATE expenses SET total=? WHERE id=?", [money(total), eid], db);
   return normalized;
 }
-app.get(base + "/bootstrap", async (_req, res) => {
-  const candidates = await rows(
-    "SELECT e.*, COALESCE((SELECT MAX(h.sequence) FROM expense_history h WHERE h.expense_id=e.id),0) AS revision FROM expenses e ORDER BY updated_at DESC",
-  );
-  const expenses = candidates.filter((e) => canReadExpense(identity(), e));
-  res.json({
-    user: identity(),
-    users: directory(),
-    categories: await rows("SELECT * FROM categories ORDER BY name"),
-    expenses,
-  });
-});
-app.get(base + "/summary", async (_req, res) => {
-  const expenses = await rows(
-    "SELECT applicant_id,status,payment_date FROM expenses",
-  );
-  const visible = expenses.filter((e) => canReadExpense(identity(), e));
-  res.json({
-    draft: visible.filter((e) => expenseActions(identity(), e).edit).length,
-    supplement: visible.filter((e) => expenseActions(identity(), e).supplement)
-      .length,
-    confirmation: visible.filter(
-      (e) =>
-        canApply(identity()) &&
-        e.applicant_id === identity().id &&
-        e.status === "posted",
-    ).length,
-    review: visible.filter((e) => expenseActions(identity(), e).review).length,
-    posting: visible.filter((e) => expenseActions(identity(), e).post).length,
-  });
-});
+app.get(
+  base + "/bootstrap",
+  async (_req, _res, next) => {
+    await initializeCategories();
+    next();
+  },
+  async (_req, res) => {
+    res.json({
+      user: identity(),
+      users: directory(),
+      categories: await rows("SELECT * FROM categories ORDER BY name"),
+    });
+  },
+);
 app.post(base + "/categories", async (req, res) => {
   assert(reviewer(), "仅审核与管理人员可管理费用类别", 403);
   const data = z
@@ -290,8 +268,7 @@ app.patch(base + "/categories/:id", async (req, res) => {
 app.post(base + "/expenses", async (req, res) => {
   assert(canApply(identity()), "只有申请人账号可以新建报销单", 403);
   const data = expenseSchema.parse(req.body);
-  const p = await projectReference(data.project_id, req.headers.cookie || ""),
-    eid = id(),
+  const eid = id(),
     code =
       "BX-" +
       localDay().replaceAll("-", "") +
@@ -299,16 +276,14 @@ app.post(base + "/expenses", async (req, res) => {
       eid.slice(0, 8).toUpperCase();
   const result = await transaction(async (db) => {
     await run(
-      "INSERT INTO expenses(id,code,title,description,applicant_id,project_id,project_name,project_code,total) VALUES(?,?,?,?,?,?,?,?,0.01)",
+      "INSERT INTO expenses(id,code,title,project_name,description,applicant_id,total) VALUES(?,?,?,?,?,?,0.01)",
       [
         eid,
         code,
         data.title,
+        data.project_name,
         data.description,
         identity().id,
-        p.id,
-        p.name,
-        p.code,
       ],
       db,
     );
@@ -321,6 +296,11 @@ app.get(base + "/expenses/:id", async (req, res) => {
   // Keep the fields, attachments, history and revision on the same committed version.
   const detail = await transaction(async (db) => {
     const e = await access(req.params.id as string, db, "read");
+    const entries = await rows(
+      "SELECT id,actor_id,action,note,created_at FROM expense_history WHERE expense_id=? ORDER BY sequence",
+      [e.id],
+      db,
+    );
     return {
       ...e,
       items: await rows(
@@ -333,13 +313,7 @@ app.get(base + "/expenses/:id", async (req, res) => {
         [e.id],
         db,
       ),
-      history: (
-        await rows(
-          "SELECT id,actor_id,action,note,created_at FROM expense_history WHERE expense_id=? ORDER BY sequence",
-          [e.id],
-          db,
-        )
-      ).filter((entry) => statusChangeActions.has(entry.action)),
+      history: entries.filter((entry) => statusChangeActions.has(entry.action)),
       ledger: await rows(
         "SELECT * FROM ledger WHERE expense_id=? ORDER BY created_at",
         [e.id],
@@ -347,20 +321,68 @@ app.get(base + "/expenses/:id", async (req, res) => {
       ),
     };
   });
+  if (req.query.format) {
+    await sendRecord(
+      req,
+      res,
+      {
+        title: "报销单 " + detail.code,
+        fields: {
+          主题: detail.title,
+          状态: (
+            {
+              draft: "草稿",
+              submitted: "待审核",
+              supplement: "待补充材料",
+              approved: "待财务报销",
+              posted: "待确认到账",
+              archived: "已归档",
+            } as any
+          )[detail.status],
+          申请人: personName(detail.applicant_id),
+          项目名称: detail.project_name || "—",
+          说明: detail.description,
+          总金额: detail.total,
+          ...(detail.return_reason
+            ? { 退回或补充要求: detail.return_reason }
+            : {}),
+          ...(detail.supplement_note
+            ? { 补充说明: detail.supplement_note }
+            : {}),
+          ...(detail.payment_date
+            ? {
+                付款日期: detail.payment_date,
+                银行流水: detail.payment_reference,
+              }
+            : {}),
+          ...(detail.confirmed_at ? { 确认到账时间: detail.confirmed_at } : {}),
+        },
+        sections: [
+          {
+            title: "费用明细",
+            rows: detail.items.map((i: any) => ({
+              类别: i.category_name,
+              日期: i.expense_date,
+              内容: i.description,
+              金额: i.amount,
+            })),
+          },
+          { title: "处理记录", rows: historyRows(detail.history) },
+        ],
+      },
+      await rows(
+        "SELECT name,object_key FROM receipts WHERE expense_id=? ORDER BY created_at,id",
+        [detail.id],
+      ),
+    );
+    return;
+  }
   res.json(detail);
 });
 app.patch(base + "/expenses/:id", async (req, res) => {
   const data = expenseSchema.parse(req.body),
     existing = await access(req.params.id as string);
   editable(existing);
-  const p =
-    data.project_id === existing.project_id
-      ? {
-          id: existing.project_id,
-          name: existing.project_name,
-          code: existing.project_code,
-        }
-      : await projectReference(data.project_id, req.headers.cookie || "");
   const result = await transaction(async (db) => {
     const e = await access(
       req.params.id as string,
@@ -370,8 +392,8 @@ app.patch(base + "/expenses/:id", async (req, res) => {
     );
     editable(e);
     await run(
-      "UPDATE expenses SET title=?,description=?,project_id=?,project_name=?,project_code=? WHERE id=?",
-      [data.title, data.description, p.id, p.name, p.code, e.id],
+      "UPDATE expenses SET title=?,project_name=?,description=? WHERE id=?",
+      [data.title, data.project_name, data.description, e.id],
       db,
     );
     const items = await saveItems(db, e.id, data.items);
@@ -433,11 +455,7 @@ app.post(base + "/expenses/:id/review", async (req, res) => {
       "write",
       req.get("If-Match"),
     );
-    assert(
-      reviewer() && e.applicant_id !== identity().id,
-      "只有审核人员可以审核，且不能审核自己的报销",
-      403,
-    );
+    assert(reviewer(), "只有审核人员可以审核", 403);
     assert(e.status === "submitted", "报销状态已变化，请刷新", 409);
     await run(
       "UPDATE expenses SET status=?,reviewed_at=IF(?,NOW(),NULL),reviewed_by=?,return_reason=? WHERE id=?",
@@ -480,7 +498,6 @@ app.post(base + "/expenses/:id/post", async (req, res) => {
       "write",
       req.get("If-Match"),
     );
-    assert(e.applicant_id !== identity().id, "不能办理自己的报销", 403);
     assert(e.status === "approved", "仅待财务报销单据可以办理", 409);
     await run(
       "INSERT INTO ledger(id,expense_id,amount,posting_date,actor_id,reason) VALUES(?,?,?,?,?,?)",
@@ -514,7 +531,6 @@ app.post(base + "/expenses/:id/return", async (req, res) => {
       "write",
       req.get("If-Match"),
     );
-    assert(e.applicant_id !== identity().id, "不能办理自己的报销", 403);
     assert(
       e.status === "approved" ||
         (e.status === "supplement" && data.mode === "draft"),
@@ -605,27 +621,6 @@ app.post(base + "/expenses/:id/confirm", async (req, res) => {
   });
   res.json({ ok: true, revision });
 });
-app.post(base + "/expenses/:id/report-payment", async (req, res) => {
-  const data = z
-    .object({ note: textField(1000) })
-    .strict()
-    .parse(req.body);
-  const revision = await transaction(async (db) => {
-    const e = await access(
-      req.params.id as string,
-      db,
-      "write",
-      req.get("If-Match"),
-    );
-    assert(
-      expenseActions(identity(), e).report,
-      "只有申请人可反馈待确认到账单据",
-      403,
-    );
-    return (await history(db, e.id, "申请人反馈到账问题", data.note)).insertId;
-  });
-  res.json({ ok: true, revision });
-});
 app.post(
   base + "/expenses/:id/items/:itemId/receipts",
   upload.single("file"),
@@ -633,7 +628,7 @@ app.post(
     assert(req.file, "请选择凭证文件");
     const rid = id(),
       name = uploadName(req.file),
-      key = `finance/${req.params.id}/${rid}/${name}`;
+      key = teamObjectKey("finance", `${req.params.id}/${rid}/${name}`);
     let stored = false;
     let revision = 0;
     try {
@@ -728,98 +723,13 @@ app.get(base + "/receipts/:id/content", async (req, res) => {
     req.query.download === "1",
   );
 });
-const ledgerFilter = z
-  .object({
-    from: date.optional(),
-    to: date.optional(),
-    category_id: z.uuid().optional(),
-    applicant_id: z.uuid().optional(),
-    project_id: z.uuid().optional(),
-    format: z.literal("csv").optional(),
-  })
-  .strict();
-app.get(base + "/ledger", async (req, res) => {
-  assert(accountant() || reviewer(), "没有台账查看权限", 403);
-  const q = ledgerFilter.parse(req.query);
-  assert(!q.from || !q.to || q.from <= q.to, "结束日期不能早于开始日期");
-  const conditions: string[] = [
-      accountant()
-        ? "e.status IN ('supplement','approved','posted','archived')"
-        : "e.status <> 'draft'",
-    ],
-    params: any[] = [];
-  for (const [key, col] of [
-    ["from", "l.posting_date>="],
-    ["to", "l.posting_date<="],
-    ["applicant_id", "e.applicant_id="],
-    ["project_id", "e.project_id="],
-  ] as const)
-    if (q[key]) {
-      conditions.push(col + "?");
-      params.push(q[key]);
-    }
-  if (q.category_id) {
-    conditions.push("i.category_id=?");
-    params.push(q.category_id);
-  }
-  const entries = await rows(
-    `SELECT l.id,l.posting_date,l.actor_id,l.reason,e.id AS expense_id,e.code,e.title,e.applicant_id,e.project_name,e.project_code,i.category_name,i.description,i.expense_date,i.amount FROM ledger l JOIN expenses e ON e.id=l.expense_id JOIN expense_items i ON i.expense_id=e.id ${conditions.length ? "WHERE " + conditions.join(" AND ") : ""} ORDER BY l.posting_date DESC,l.created_at DESC,i.position`,
-    params,
-  );
-  const total = entries.reduce((sum, e) => sum + cents(e.amount), 0n);
-  if (q.format === "csv") {
-    const cell = (v: any, index: number) =>
-      '"' +
-      (index === 8 && /^-?\d+\.\d{2}$/.test(String(v))
-        ? String(v)
-        : String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&")
-      ).replaceAll('"', '""') +
-      '"';
-    const lines = [
-      [
-        "记账日期",
-        "报销单号",
-        "摘要",
-        "申请人",
-        "项目",
-        "费用类别",
-        "发生日期",
-        "明细",
-        "金额（元）",
-        "备注",
-      ],
-      ...entries.map((e) => [
-        e.posting_date,
-        e.code,
-        e.title,
-        directory().find((u) => u.id === e.applicant_id)?.name ||
-          e.applicant_id,
-        e.project_name,
-        e.category_name,
-        e.expense_date,
-        e.description,
-        e.amount,
-        e.reason,
-      ]),
-    ];
-    res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader(
-      "Content-Disposition",
-      "attachment; filename*=UTF-8''" + encodeURIComponent("费用台账.csv"),
-    );
-    res.send(
-      "\uFEFF" + lines.map((row) => row.map(cell).join(",")).join("\r\n"),
-    );
-    return;
-  }
-  res.json({ entries, total: money(total) });
-});
+registerPayments(app);
 finishHttp(app);
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) void (async () => {
   await initStorage();
   app.listen(
     Number(process.env.PORT || 3006),
     process.env.HOST || "127.0.0.1",
     () => console.log("智慧财务服务已启动"),
   );
-}
+})();

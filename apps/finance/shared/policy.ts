@@ -1,4 +1,7 @@
-export type FinanceActor = { id: string; role: string };
+export type FinanceActor = {
+  id: string;
+  role: string;
+};
 export type ExpenseAccess = {
   applicant_id: string;
   status: string;
@@ -32,7 +35,8 @@ export const expenseStates = {
 } as const;
 export const canAccount = (u: FinanceActor) => u.role === "accountant";
 export const canReview = (u: FinanceActor) => u.role === "admin";
-export const canApply = (u: FinanceActor) => u.role === "member";
+export const canApply = (u: FinanceActor) =>
+  ["member", "admin", "accountant"].includes(u.role);
 export const canReadCompanyExpense = (u: FinanceActor, e: ExpenseAccess) =>
   canReview(u)
     ? e.status !== "draft"
@@ -50,25 +54,26 @@ export function expenseActions(u: FinanceActor, e: ExpenseAccess) {
     edit: applicant && e.status === "draft",
     submit: applicant && e.status === "draft",
     supplement: applicant && e.status === "supplement",
-    review: !own && canReview(u) && e.status === "submitted",
-    post: !own && canAccount(u) && e.status === "approved",
-    return:
-      !own && canAccount(u) && ["approved", "supplement"].includes(e.status),
+    review: canReview(u) && e.status === "submitted",
+    post: canAccount(u) && e.status === "approved",
+    return: canAccount(u) && ["approved", "supplement"].includes(e.status),
     confirm: applicant && e.status === "posted" && !!e.payment_date,
-    report: applicant && e.status === "posted" && !!e.payment_date,
   };
 }
 export function financeViews(role: string) {
-  const views = [{ id: "expenses", label: "报销单" }];
+  const views = [
+    { id: "expenses", label: "垫付报销" },
+    { id: "payments", label: "对公支付" },
+  ];
   if (role === "admin" || role === "accountant")
-    views.push({ id: "ledger", label: "费用台账" });
+    views.push({ id: "ledger", label: "支出台账" });
   return views;
 }
 export function financeStatusOptions(role: string) {
   return Object.entries(expenseStates)
     .filter(
       ([status]) =>
-        role === "member" ||
+        canApply({ id: "", role }) ||
         canReadCompanyExpense({ id: "", role }, { applicant_id: "", status }),
     )
     .map(([id, state]) => ({ id, label: state.label }));
