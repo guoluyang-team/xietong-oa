@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
+  LoaderCircle,
   ZoomIn,
   ZoomOut,
-  LoaderCircle,
 } from "lucide-react";
 import {
   getDocument,
@@ -12,6 +11,7 @@ import {
   type PDFDocumentProxy,
 } from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { useEffect, useRef, useState } from "react";
 import { Empty } from "./ui";
 GlobalWorkerOptions.workerSrc = worker;
 export default function PdfPreview({

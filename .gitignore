@@ -10,6 +10,7 @@ playwright-report/
 
 deploy/env/
 deploy/web/
+deploy/versions.env
 
 # 本地 AI 验证输出与其他工具的私有笔记，不提交
 outputs/

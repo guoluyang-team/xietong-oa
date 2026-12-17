@@ -1,0 +1,12 @@
+{
+  "contract_version": 1,
+  "scope": "system",
+  "id": "accounts",
+  "name": "账号管理",
+  "description": "账号检索、登录记录、停用恢复与运维授权",
+  "capability": "account_admin",
+  "role_label": "账号管理员",
+  "icon": "Users",
+  "color": "#2563eb",
+  "order": 20
+}

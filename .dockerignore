@@ -10,3 +10,4 @@ docs/screenshots
 
 deploy/env
 deploy/web
+deploy/versions.env

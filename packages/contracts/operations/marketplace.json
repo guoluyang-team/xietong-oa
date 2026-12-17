@@ -1,0 +1,12 @@
+{
+  "contract_version": 1,
+  "scope": "system",
+  "id": "marketplace",
+  "name": "应用市场管理",
+  "description": "审核公开版本、管理发布身份与运行隔离，查看安装任务",
+  "capability": "operations:marketplace",
+  "role_label": "市场管理员",
+  "icon": "Store",
+  "color": "#176453",
+  "order": 40
+}

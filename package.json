@@ -21,7 +21,8 @@
     "db:reset-demo": "tsx scripts/oa-reset-demo.ts",
     "db:bootstrap": "tsx apps/platform/server/bootstrap.ts",
     "web:publish": "tsx scripts/oa-publish-web.ts",
-    "deploy:env": "tsx scripts/oa-deploy-env.ts"
+    "deploy:env": "tsx scripts/oa-deploy-env.ts",
+    "release:versions": "tsx scripts/oa-versions.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1000.0",
@@ -37,10 +38,13 @@
     "lucide-react": "^0.468.0",
     "multer": "^2.0.2",
     "mysql2": "^3.15.3",
+    "node-sql-parser": "^5.4.0",
+    "nodemailer": "^10.1.0",
     "pdfjs-dist": "^6.3.289",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router-dom": "^7.9.6",
+    "tldts": "^7.4.18",
     "tsx": "^4.23.15",
     "zod": "^4.6.6"
   },
@@ -52,6 +56,7 @@
     "@types/express": "^5.0.5",
     "@types/multer": "^2.0.0",
     "@types/node": "^24.10.1",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",

@@ -1,0 +1,43 @@
+{
+  "name": "任务中心",
+  "description": "日常任务、工作分配与验收",
+  "path": "/task-center/",
+  "color": "#7c3aed",
+  "roles": {
+    "admin": "任务管理员",
+    "member": "任务成员"
+  },
+  "id": "task-center",
+  "contract_version": 3,
+  "order": 5,
+  "icon": "ListTodo",
+  "service_port": 3007,
+  "web_port": 5178,
+  "default_role": "member",
+  "role_help": {
+    "admin": "管理本团队任务和人员移交",
+    "member": "发起、执行及验收与本人相关的任务"
+  },
+  "departure": [
+    {
+      "path": "?view=owned",
+      "label": "我执行的任务",
+      "note": "完成或移交未完成事项。"
+    },
+    {
+      "path": "?view=review",
+      "label": "我验收的任务",
+      "note": "完成验收并安排后续验收人。"
+    },
+    {
+      "path": "?view=created",
+      "label": "我发起的任务",
+      "note": "与同事核对尚在执行的任务。"
+    }
+  ],
+  "product_entries": [],
+  "capabilities": [
+    "directory",
+    "files"
+  ]
+}

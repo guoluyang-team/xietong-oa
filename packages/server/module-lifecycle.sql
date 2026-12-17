@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS module_lifecycle (
+ team_id CHAR(36) PRIMARY KEY,
+ enabled BOOLEAN NOT NULL DEFAULT FALSE,
+ revision INT UNSIGNED NOT NULL DEFAULT 0,
+ action ENUM('enable','disable','clear'), completed BOOLEAN NOT NULL DEFAULT TRUE,
+ result JSON, result_status SMALLINT UNSIGNED,
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
