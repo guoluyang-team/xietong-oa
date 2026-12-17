@@ -1,28 +1,34 @@
+import { randomUUID } from "node:crypto";
 import {
-  mkdir,
-  cp,
-  symlink,
-  rename,
-  readlink,
   access,
+  cp,
+  mkdir,
+  readFile,
+  readlink,
+  rename,
   rm,
+  symlink,
 } from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
-const modules = [
-  "platform",
-  "project",
-  "library",
-  "notices",
-  "finance",
-  "task-center",
-];
-const module = process.argv[2],
-  version = process.argv[3] || new Date().toISOString().replace(/[:.]/g, "-");
-if (!module || !modules.includes(module) || !/^[a-zA-Z0-9._-]+$/.test(version))
-  throw new Error("用法：npm run web:publish -- finance 1.0.0");
+const modules = ["platform", "team"];
+const module = process.argv[2];
+if (!module || !modules.includes(module))
+  throw new Error("用法：npm run web:publish -- platform 或 team；业务应用通过市场发布");
+const source = path.resolve(
+  process.env.OA_WEB_BUILD_ROOT || "dist/web",
+  module,
+);
+const metadata = JSON.parse(
+  await readFile(path.join(source, "release.json"), "utf8"),
+);
+const version = metadata.version;
+if (
+  metadata.module !== module ||
+  !/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version) ||
+  (process.argv[3] && process.argv[3] !== version)
+)
+  throw new Error("发布应用或版本与构建产物不一致");
 const root = path.resolve(process.env.OA_WEB_RELEASE_ROOT || "deploy/web"),
-  source = path.resolve(process.env.OA_WEB_BUILD_ROOT || "dist/web", module),
   release = path.join(root, ".releases", module + "-" + version),
   current = path.join(root, module),
   next = path.join(root, "." + module + "-" + randomUUID()),

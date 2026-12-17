@@ -7,56 +7,42 @@ services:
       TZ: Asia/Shanghai
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--default-time-zone=+08:00"]
     volumes: ["mysql-data:/var/lib/mysql"]
+    ports: ["127.0.0.1:3307:3306"]
     networks: [data]
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
   gateway:
-    image: oa/gateway:${GATEWAY_VERSION:-1.0.0}
-    build: {context: ., target: runtime, args: {OA_MODULE: gateway}}
+    image: oa/gateway:${GATEWAY_VERSION:?Set GATEWAY_VERSION}
+    build:
+      context: .
+      target: runtime
+      args: { OA_MODULE: gateway, OA_VERSION: "${GATEWAY_VERSION:?Set GATEWAY_VERSION}" }
     restart: unless-stopped
     env_file: deploy/env/gateway.env
     ports: ["127.0.0.1:3001:3001"]
     networks: [edge]
     volumes: ["./deploy/web:/app/dist/web:ro"]
   platform:
-    image: oa/platform:${PLATFORM_VERSION:-1.0.0}
-    build: {context: ., target: runtime, args: {OA_MODULE: platform}}
+    image: oa/platform:${PLATFORM_VERSION:?Set PLATFORM_VERSION}
+    build:
+      context: .
+      target: runtime
+      args: { OA_MODULE: platform, OA_VERSION: "${PLATFORM_VERSION:?Set PLATFORM_VERSION}" }
     restart: unless-stopped
     env_file: deploy/env/platform.env
+    ports: ["127.0.0.1:3002:3002"]
     networks: [edge, data]
-  project:
-    image: oa/project:${PROJECT_VERSION:-1.0.0}
-    build: {context: ., target: runtime, args: {OA_MODULE: project}}
+    volumes: ["/var/lib/oa/market:/var/lib/oa/market"]
+  app-worker:
+    image: oa/app-worker:${APP_WORKER_VERSION:?Set APP_WORKER_VERSION}
+    build:
+      context: .
+      target: worker
+      args: { OA_MODULE: app-worker, OA_VERSION: "${APP_WORKER_VERSION:?Set APP_WORKER_VERSION}" }
     restart: unless-stopped
-    env_file: deploy/env/project.env
-    networks: [edge, data]
-  library:
-    image: oa/library:${LIBRARY_VERSION:-1.0.0}
-    build: {context: ., target: runtime, args: {OA_MODULE: library}}
-    restart: unless-stopped
-    env_file: deploy/env/library.env
-    networks: [edge, data]
-  notices:
-    image: oa/notices:${NOTICES_VERSION:-1.0.0}
-    build: {context: ., target: runtime, args: {OA_MODULE: notices}}
-    restart: unless-stopped
-    env_file: deploy/env/notices.env
-    networks: [edge, data]
-  finance:
-    image: oa/finance:${FINANCE_VERSION:-1.0.0}
-    build: {context: ., target: runtime, args: {OA_MODULE: finance}}
-    restart: unless-stopped
-    env_file: deploy/env/finance.env
-    networks: [edge, data]
-  task-center:
-    image: oa/task-center:${TASK_CENTER_VERSION:-1.0.0}
-    build: {context: ., target: runtime, args: {OA_MODULE: task-center}}
-    restart: unless-stopped
-    env_file: deploy/env/task-center.env
-    networks: [edge, data]
+    env_file: deploy/env/app-worker.env
+    network_mode: host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/oa:/var/lib/oa
   db-init:
     profiles: [tools]
     build: {context: ., target: provision}

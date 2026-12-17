@@ -1,18 +1,21 @@
-import { envName } from "../packages/contracts/modules.ts";
-import "dotenv/config";
-import test, { before, after } from "node:test";
-import assert from "node:assert/strict";
-import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import mysql from "mysql2/promise";
+import { marketplaceEnvironment } from "./marketplace-environment.ts";
+import { repositoryMarket } from "./marketplace-apps.ts";
+import { administrativeDatabase, resourceRead } from "../packages/app-worker/resources.ts";
+import { startRuntime, stopRuntime } from "../packages/app-worker/runtime.ts";
+let env: Awaited<ReturnType<typeof marketplaceEnvironment>>;
+let market: Awaited<ReturnType<typeof repositoryMarket>>;
 import bcrypt from "bcryptjs";
-import type { Server } from "node:http";
-import {
-  S3Client,
-  ListObjectsV2Command,
-  DeleteObjectsCommand,
-  DeleteBucketCommand,
-} from "@aws-sdk/client-s3";
+import "dotenv/config";
+import mysql from "mysql2/promise";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test, { after, before } from "node:test";
+import { envName } from "../packages/contracts/modules.ts";
+import { inTeam } from "../packages/server/team-context.ts";
+import { registerFeedbackTests } from "./feedback.integration.ts";
+const teamId = "10000000-0000-4000-8000-000000000001";
+const teamMembers = (uid: string) => `/teams/${teamId}/members/${uid}`;
 const names = [
     "platform",
     "project",
@@ -20,32 +23,31 @@ const names = [
     "notices",
     "finance",
     "task-center",
-  ],
-  stamp = Date.now().toString(36),
-  bucket = "oa-test-" + stamp;
+    "seals",
+    "feedback",
+  ];
 const uid = Object.fromEntries(
-  ["admin", "alice", "bob", "carol", "publisher", "outsider"].map((n) => [
-    n,
-    randomUUID(),
-  ]),
+  ["admin", "alice", "bob", "carol", "publisher", "outsider", "ops"].map(
+    (n) => [n, randomUUID()],
+  ),
 );
 const cookies: Record<string, string> = {},
   dbs: Record<string, any> = {},
-  servers: Record<string, Server> = {},
+  servers: Record<string, any> = {},
   apps: Record<string, any> = {};
 const password = "OnlyForIntegration2026!";
-let root: mysql.Connection,
-  base: string,
+let base: string,
   projectId: string,
   template: any,
   category: string;
-process.env.NODE_ENV = "test";
-process.env.STORAGE_DRIVER = "s3";
-process.env.S3_BUCKET = bucket;
-async function listen(app: any, port = 0) {
-  const server = app.listen(port, "127.0.0.1");
-  await new Promise<void>((r) => server.on("listening", r));
-  return server as Server;
+async function listen(resource:any,_port=0) {
+  await startRuntime(resource);
+  return {address:()=>({port:0}),closeAllConnections:()=>{},close:(callback:()=>void)=>void stopRuntime(resource).then(callback)};
+}
+async function testFetch(input:string,options:RequestInit={}) {
+  const url=new URL(input),match=url.pathname.match(/^\/api\/([^/]+)\/v1\/teams\/([^/]+)(.*)$/);
+  if(match && match[1]!=="platform")return market.request(new Headers(options.headers).get("Cookie") || "",match[1],match[2],match[3]+url.search,options);
+  return fetch(input,options);
 }
 async function request(
   module: string,
@@ -55,22 +57,52 @@ async function request(
   method = body === undefined ? "GET" : "POST",
   headers: Record<string, string> = {},
 ) {
-  const r = await fetch(base + "/api/" + module + "/v1" + path, {
-    method,
-    headers: {
-      ...(cookies[as] ? { Cookie: cookies[as] } : {}),
-      ...(body instanceof FormData
-        ? {}
-        : { "Content-Type": "application/json" }),
-      ...headers,
+  if (module === "platform" && path === "/bootstrap")
+    path = `/teams/${teamId}/bootstrap`;
+  if (
+    module === "platform" &&
+    method === "PATCH" &&
+    path.startsWith(`/teams/${teamId}/members/`)
+  ) {
+    const info = await request("platform", `/teams/${teamId}`, undefined, as);
+    headers = { ...headers, "If-Match": String(info.body.team?.revision) };
+  }
+  if (
+    module === "platform" &&
+    method === "PATCH" &&
+    path.startsWith("/operations/accounts/users/")
+  ) {
+    const row = await dbs.platform.one(
+      "SELECT revision FROM users WHERE id=?",
+      [path.split("/").at(-1)],
+    );
+    headers = { ...headers, "If-Match": String(row.revision) };
+    body = { ...body, reason: "业务回归测试账号状态" };
+  }
+  const r = await testFetch(
+    base +
+      "/api/" +
+      module +
+      "/v1" +
+      (module === "platform" ? "" : `/teams/${teamId}`) +
+      path,
+    {
+      method,
+      headers: {
+        ...(cookies[as] ? { Cookie: cookies[as] } : {}),
+        ...(body instanceof FormData
+          ? {}
+          : { "Content-Type": "application/json" }),
+        ...headers,
+      },
+      body:
+        body === undefined
+          ? undefined
+          : body instanceof FormData
+            ? body
+            : JSON.stringify(body),
     },
-    body:
-      body === undefined
-        ? undefined
-        : body instanceof FormData
-          ? body
-          : JSON.stringify(body),
-  });
+  );
   return {
     status: r.status,
     headers: r.headers,
@@ -158,7 +190,6 @@ const taskData = (title = "明确职责的任务") => ({
 const expenseData = (extra: any = {}) => ({
   title: "试验材料报销",
   description: "采购测试耗材",
-  project_id: null,
   items: [
     {
       category_id: category,
@@ -195,121 +226,43 @@ async function approvedExpense() {
   return eid;
 }
 async function grants(as: string, changes: any) {
-  const d = await ok("platform", "/admin/users");
-  const u = d.users.find((u: any) => u.id === uid[as]),
+  const d = await ok("platform", `/teams/${teamId}`);
+  const u = d.members.find((u: any) => u.user_id === uid[as]),
     g = Object.fromEntries(
       d.grants
-        .filter((g: any) => g.user_id === u.id)
+        .filter((g: any) => g.user_id === u.user_id)
         .map((g: any) => [g.module_id, g.role]),
     );
   for (const [k, v] of Object.entries(changes))
-    if (v === null) delete g[k];
-    else g[k] = v;
+    if (v === null) delete g["sample."+k];
+    else g["sample."+k] = v;
   return {
-    name: u.name,
     title: u.title,
     role: u.role,
-    active: !!u.active,
     grants: g,
   };
 }
 before(async () => {
-  const socket =
-    "/tmp/projectflow-" +
-    createHash("sha256").update(process.cwd()).digest("hex").slice(0, 10) +
-    ".sock";
-  root = await mysql.createConnection(
-    process.env.TEST_MYSQL_ROOT_PASSWORD
-      ? {
-          host: process.env.MYSQL_HOST,
-          port: Number(process.env.MYSQL_PORT),
-          user: "root",
-          password: process.env.TEST_MYSQL_ROOT_PASSWORD,
-        }
-      : {
-          socketPath: socket,
-          user: "root",
-          password: await readFile(".runtime/mysql-root-secret", "utf8"),
-        },
-  );
-  for (const n of names) {
-    const prefix = "OA_" + envName(n),
-      db = "ot_" + stamp + "_" + n.replaceAll("-", "_"),
-      user = "ot_" + stamp + "_" + n.replaceAll("-", "_");
-    process.env[prefix + "_DB_NAME"] = db;
-    process.env[prefix + "_DB_USER"] = user;
-    process.env[prefix + "_DB_PASSWORD"] = randomBytes(16).toString("hex");
-    process.env[prefix + "_SERVICE_KEY"] = randomBytes(32).toString("hex");
-    await root.query(
-      "CREATE DATABASE " +
-        mysql.escapeId(db) +
-        " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
-    );
-    await root.query("CREATE USER ?@? IDENTIFIED BY ?", [
-      user,
-      "localhost",
-      process.env[prefix + "_DB_PASSWORD"],
-    ]);
-    await root.query(
-      "GRANT ALL PRIVILEGES ON " + mysql.escapeId(db) + ".* TO ?@?",
-      [user, "localhost"],
-    );
+  env=await marketplaceEnvironment();base=env.base;
+  market=await repositoryMarket(env,names.slice(1));dbs.platform=env.db;
+  const hash=await bcrypt.hash(password,4);
+  for(const [name,id] of Object.entries(uid)){
+    await env.db.run("INSERT INTO users(id,name,email,password_hash,email_verified_at,account_type) VALUES(?,?,?,?,NOW(),?)",[id,name,name+"@test.local",hash,name==="ops"?"operator":"user"]);
+    if(name==="admin")await env.db.run("INSERT INTO teams(id,code,name,created_by,owner_user_id) VALUES(?,'T-TEST2345','测试团队',?,?)",[teamId,id,id]);
+    if(name==="ops")await env.db.run("INSERT INTO platform_grants(user_id,capability) VALUES(?,'account_admin')",[id]);
+    else await env.db.run("INSERT INTO team_memberships(id,team_id,user_id,role) VALUES(?,?,?,?)",[randomUUID(),teamId,id,name==="admin"?"admin":"member"]);
+    const login=await env.call("","/auth/login",{email:name+"@test.local",password});assert.equal(login.status,200);cookies[name]=login.headers.get("set-cookie")!.split(";")[0];
   }
-  const { migrate } = await import("../scripts/oa-database.ts");
-  for (const n of names) {
-    await migrate(n);
-    dbs[n] = await import(`../apps/${n}/server/db.ts`);
-  }
-  const { initStorage } = await import("../packages/server/storage.ts");
-  await initStorage();
-  const hash = await bcrypt.hash(password, 4);
-  for (const [name, id] of Object.entries(uid)) {
-    await dbs.platform.run(
-      "INSERT INTO users(id,name,email,password_hash,role) VALUES(?,?,?,?,?)",
-      [
-        id,
-        name,
-        name + "@test.local",
-        hash,
-        name === "admin" ? "admin" : "member",
-      ],
-    );
-    for (const n of names.slice(1))
-      await dbs.platform.run(
-        "INSERT INTO module_grants(user_id,module_id,role) VALUES(?,?,?)",
-        [
-          id,
-          n,
-          name === "admin"
-            ? "admin"
-            : n === "finance" && name === "carol"
-              ? "admin"
-              : n === "finance" && name === "bob"
-                ? "accountant"
-                : n === "notices" && name === "publisher"
-                  ? "publisher"
-                  : "member",
-        ],
-      );
-  }
-  for (const n of names) {
-    apps[n] = (await import(`../apps/${n}/server/index.ts`)).app;
-    servers[n] = await listen(apps[n]);
-    process.env["OA_" + envName(n) + "_URL"] =
-      "http://127.0.0.1:" + (servers[n].address() as any).port;
-  }
-  const gateway = (await import("../apps/gateway/index.ts")).app;
-  servers.gateway = await listen(gateway);
-  base = "http://127.0.0.1:" + (servers.gateway.address() as any).port;
-  for (const name of Object.keys(uid)) {
-    const r = await request(
-      "platform",
-      "/auth/login",
-      { email: name + "@test.local", password },
-      "none",
-    );
-    assert.equal(r.status, 200);
-    cookies[name] = r.headers.get("set-cookie")!.split(";")[0];
+  for(const n of names.slice(1)){
+    const installed=await market.install(teamId,cookies.admin,n);
+    const resource=await resourceRead(installed.runtime.id);apps[n]=resource;servers[n]=await listen(resource);
+    process.env["OA_"+envName(n)+"_DB_NAME"]=resource.database;
+    const raw=await market.database(n,teamId);
+    dbs[n]={...raw,adminQuery:async(sql:string)=>{const admin=await administrativeDatabase();try{await admin.query("USE "+mysql.escapeId(resource.database));return await admin.query(sql);}finally{await admin.end();}},objectsDirectory:resource.directory+"/objects",...Object.fromEntries(["rows","one","run","transaction"].map(key=>[key,(...args:any[])=>inTeam({teamId,actorId:"integration-fixture"},()=> (raw as any)[key](...args))]))};
+    for(const [name,id] of Object.entries(uid).filter(([name])=>name!=="ops")){
+      const role=name==="admin"?"admin":["finance","feedback","seals"].includes(n)&&name==="carol"?"admin":n==="finance"&&name==="bob"?"accountant":n==="seals"&&name==="bob"?"operator":n==="notices"&&name==="publisher"?"publisher":"member";
+      await env.db.run("INSERT INTO team_module_grants(team_id,user_id,module_id,installation_id,role) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE role=VALUES(role)",[teamId,id,"sample."+n,installed.id,role]);
+    }
   }
   template = await ok("project", "/templates", {
     name: "内部研发",
@@ -328,53 +281,9 @@ before(async () => {
   ).id;
   category = (await ok("finance", "/categories", { name: "材料费" })).id;
 });
-after(async () => {
-  for (const server of Object.values(servers)) {
-    server.closeAllConnections();
-    await new Promise<void>((r) => server.close(() => r()));
-  }
-  for (const db of Object.values(dbs)) await db.pool.end();
-  if (root) {
-    for (const n of names) {
-      await root.query(
-        "DROP DATABASE IF EXISTS " +
-          mysql.escapeId(process.env["OA_" + envName(n) + "_DB_NAME"]!),
-      );
-      await root.query("DROP USER IF EXISTS ?@?", [
-        process.env["OA_" + envName(n) + "_DB_USER"],
-        "localhost",
-      ]);
-    }
-    await root.end();
-  }
-  const s3 = new S3Client({
-    region: "us-east-1",
-    endpoint: process.env.S3_ENDPOINT,
-    forcePathStyle: true,
-    credentials: {
-      accessKeyId: process.env.S3_ACCESS_KEY || "S3RVER",
-      secretAccessKey: process.env.S3_SECRET_KEY || "S3RVER",
-    },
-  });
-  let token: string | undefined;
-  do {
-    const list = await s3.send(
-      new ListObjectsV2Command({ Bucket: bucket, ContinuationToken: token }),
-    );
-    if (list.Contents?.length)
-      await s3.send(
-        new DeleteObjectsCommand({
-          Bucket: bucket,
-          Delete: { Objects: list.Contents.map((o) => ({ Key: o.Key! })) },
-        }),
-      );
-    token = list.NextContinuationToken;
-  } while (token);
-  await s3.send(new DeleteBucketCommand({ Bucket: bucket }));
-  s3.destroy();
-});
+after(async()=>{if(market)await market.close();if(env)await env.close();});
 
-test("统一入口、会话与模块隔离", async (t) => {
+test("统一入口、会话与应用隔离", async (t) => {
   await t.test("电脑浏览器来源可以登录，旧手机来源不能创建会话", async () => {
     const login = { email: "alice@test.local", password };
     const web = await request(
@@ -411,25 +320,25 @@ test("统一入口、会话与模块隔离", async (t) => {
       await ok(
         "platform",
         "/auth/profile",
-        { name: "电脑端资料验收", title: "测试岗位" },
+        { name: "电脑端资料验收" },
         "alice",
         "PATCH",
       );
       const updated = await ok("platform", "/auth/me", undefined, "alice");
       assert.equal(updated.name, "电脑端资料验收");
-      assert.equal(updated.title, "测试岗位");
+      assert.equal(updated.title, undefined);
       assert.ok(!("notify_enabled" in updated));
     } finally {
       await ok(
         "platform",
         "/auth/profile",
-        { name: original.name, title: original.title },
+        { name: original.name },
         "alice",
         "PATCH",
       );
     }
   });
-  await t.test("一次登录可以进入全部已授权模块", async () => {
+  await t.test("一次登录可以进入全部已授权应用", async () => {
     for (const n of names)
       assert.equal(
         (
@@ -444,7 +353,7 @@ test("统一入口、会话与模块隔离", async (t) => {
       );
     assert.equal(
       (await ok("platform", "/bootstrap", undefined, "alice")).modules.length,
-      5,
+      names.length + 1,
     );
   });
   await t.test("匿名请求与伪造服务身份被拒绝，网关不暴露内部接口", async () => {
@@ -461,17 +370,17 @@ test("统一入口、会话与模块隔离", async (t) => {
         401,
       );
     assert.equal(
-      (await fetch(base + "/internal/identity", { method: "POST" })).status,
+      (await testFetch(base + "/internal/identity", { method: "POST" })).status,
       404,
     );
     assert.equal(
       (
-        await fetch(process.env.OA_PLATFORM_URL + "/internal/identity", {
+        await testFetch(process.env.OA_PLATFORM_URL + "/internal/app-runtime/identity", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             "X-OA-Service": "finance",
-            "X-OA-Service-Key": "x".repeat(64),
+            "X-OA-Worker-Key": "x".repeat(64),
           },
           body: "{}",
         })
@@ -480,9 +389,16 @@ test("统一入口、会话与模块隔离", async (t) => {
     );
     assert.equal((await request("project", "/auth/login", {})).status, 404);
   });
-  await t.test("普通成员不能管理平台账号或模块类别", async () => {
+  await t.test("普通成员不能管理平台账号或应用类别", async () => {
     assert.equal(
-      (await request("platform", "/admin/users", undefined, "alice")).status,
+      (
+        await request(
+          "platform",
+          "/operations/accounts/users",
+          undefined,
+          "alice",
+        )
+      ).status,
       403,
     );
     assert.equal(
@@ -502,10 +418,10 @@ test("统一入口、会话与模块隔离", async (t) => {
       403,
     );
   });
-  await t.test("模块权限撤销立即生效，不影响其他模块", async () => {
+  await t.test("应用权限撤销立即生效，不影响其他应用", async () => {
     await ok(
       "platform",
-      "/admin/users/" + uid.alice,
+      teamMembers(uid.alice),
       await grants("alice", { library: null }),
       "admin",
       "PATCH",
@@ -520,70 +436,81 @@ test("统一入口、会话与模块隔离", async (t) => {
     );
     assert.equal(
       (await ok("platform", "/bootstrap", undefined, "alice")).modules.length,
-      4,
+      names.length,
     );
     await ok(
       "platform",
-      "/admin/users/" + uid.alice,
+      teamMembers(uid.alice),
       await grants("alice", { library: "member" }),
       "admin",
       "PATCH",
     );
   });
-  await t.test("平台与业务管理员角色独立，最后一位管理员不可撤销", async () => {
+  await t.test(
+    "团队与业务管理员角色独立，可以显式撤销应用管理员角色",
+    async () => {
+      await ok(
+        "platform",
+        teamMembers(uid.outsider),
+        await grants("outsider", { finance: "admin" }),
+        "admin",
+        "PATCH",
+      );
+      assert.equal(
+        (
+          await request(
+            "platform",
+            "/operations/accounts/users",
+            undefined,
+            "outsider",
+          )
+        ).status,
+        403,
+      );
+      await ok(
+        "platform",
+        teamMembers(uid.outsider),
+        await grants("outsider", { finance: "member" }),
+        "admin",
+        "PATCH",
+      );
+      await ok(
+        "platform",
+        teamMembers(uid.admin),
+        await grants("admin", { project: "member" }),
+        "admin",
+        "PATCH",
+      );
+      await ok(
+        "platform",
+        teamMembers(uid.admin),
+        await grants("admin", { project: "admin" }),
+        "admin",
+        "PATCH",
+      );
+      const invalid = await grants("alice", {});
+      invalid.grants["sample.finance"] = "publisher";
+      assert.equal(
+        (
+          await request(
+            "platform",
+            teamMembers(uid.alice),
+            invalid,
+            "admin",
+            "PATCH",
+          )
+        ).status,
+        409,
+      );
+    },
+  );
+  await t.test("账号停用使已有会话全应用失效", async () => {
+    await grants("outsider", {});
     await ok(
       "platform",
-      "/admin/users/" + uid.outsider,
-      await grants("outsider", { finance: "admin" }),
-      "admin",
-      "PATCH",
-    );
-    assert.equal(
-      (await request("platform", "/admin/users", undefined, "outsider")).status,
-      403,
-    );
-    await ok(
-      "platform",
-      "/admin/users/" + uid.outsider,
-      await grants("outsider", { finance: "member" }),
-      "admin",
-      "PATCH",
-    );
-    const p = await grants("admin", { project: "member" });
-    assert.equal(
-      (
-        await request(
-          "platform",
-          "/admin/users/" + uid.admin,
-          p,
-          "admin",
-          "PATCH",
-        )
-      ).status,
-      400,
-    );
-    const invalid = await grants("alice", {});
-    invalid.grants.finance = "publisher";
-    assert.equal(
-      (
-        await request(
-          "platform",
-          "/admin/users/" + uid.alice,
-          invalid,
-          "admin",
-          "PATCH",
-        )
-      ).status,
-      400,
-    );
-  });
-  await t.test("账号停用使已有会话全模块失效", async () => {
-    const p = await grants("outsider", {});
-    await ok(
-      "platform",
-      "/admin/users/" + uid.outsider,
-      { ...p, active: false },
-      "admin",
+      "/operations/accounts/users/" + uid.outsider,
+      { active: false, capabilities: [] },
+      "ops",
       "PATCH",
     );
     for (const n of names)
@@ -598,7 +525,13 @@ test("统一入口、会话与模块隔离", async (t) => {
         ).status,
         401,
       );
-    await ok("platform", "/admin/users/" + uid.outsider, p, "admin", "PATCH");
+    await ok(
+      "platform",
+      "/operations/accounts/users/" + uid.outsider,
+      { active: true, capabilities: [] },
+      "ops",
+      "PATCH",
+    );
     const r = await request(
       "platform",
       "/auth/login",
@@ -607,11 +540,11 @@ test("统一入口、会话与模块隔离", async (t) => {
     );
     cookies.outsider = r.headers.get("set-cookie")!.split(";")[0];
   });
-  await t.test("六个数据库账户不能读取其他模块数据库", async () => {
+  await t.test("六个数据库账户不能读取其他应用数据库", async () => {
     for (const n of names)
       for (const other of names.filter((x) => x !== n))
         await assert.rejects(
-          dbs[n].rows(
+          dbs[n].pool.query(
             "SELECT 1 FROM " +
               mysql.escapeId(
                 process.env["OA_" + envName(other) + "_DB_NAME"]!,
@@ -632,7 +565,10 @@ test("统一入口、会话与模块隔离", async (t) => {
           /denied/i,
         );
     for (const n of names.slice(1))
-      assert.equal((await dbs[n].rows("SHOW TABLES LIKE 'users'")).length, 0);
+      assert.equal(
+        (await dbs[n].pool.query("SHOW TABLES LIKE 'users'"))[0].length,
+        0,
+      );
   });
   await t.test("跨站写请求被拒绝", async () => {
     assert.equal(
@@ -660,7 +596,7 @@ test("统一入口、会话与模块隔离", async (t) => {
   });
 });
 
-test("项目模块回归：模板、任务、资料与聊天", async (t) => {
+test("项目应用回归：模板、任务、资料与聊天", async (t) => {
   await t.test(
     "创建新模板版本不改变已有项目，数据库禁止修改旧版本",
     async () => {
@@ -804,7 +740,7 @@ test("项目模块回归：模板、任务、资料与聊天", async (t) => {
       409,
     );
   });
-  await t.test("任务调整日期必须提供原因，模块撤权者不能再被指派", async () => {
+  await t.test("任务调整日期必须提供原因，应用撤权者不能再被指派", async () => {
     const task = await ok(
       "project",
       "/projects/" + projectId + "/tasks",
@@ -831,7 +767,7 @@ test("项目模块回归：模板、任务、资料与聊天", async (t) => {
     );
     await ok(
       "platform",
-      "/admin/users/" + uid.carol,
+      teamMembers(uid.carol),
       await grants("carol", { project: null }),
       "admin",
       "PATCH",
@@ -848,7 +784,7 @@ test("项目模块回归：模板、任务、资料与聊天", async (t) => {
     );
     await ok(
       "platform",
-      "/admin/users/" + uid.carol,
+      teamMembers(uid.carol),
       await grants("carol", { project: "member" }),
       "admin",
       "PATCH",
@@ -1076,9 +1012,7 @@ test("独立资料中心：目录授权、版本、回收站", async (t) => {
       ),
     ]);
     assert.notEqual(versions[0].version_id, versions[1].version_id);
-    const all = (await ok("library", "/bootstrap")).versions.filter(
-      (v: any) => v.file_id === fid,
-    );
+    const all = await ok("library", `/files/${fid}/versions`);
     assert.deepEqual(
       all.map((v: any) => v.version),
       [3, 2, 1],
@@ -1183,9 +1117,8 @@ test("独立资料中心：目录授权、版本、回收站", async (t) => {
         "alice",
       );
       assert.equal(
-        (await ok("library", "/bootstrap", undefined, "alice")).versions.filter(
-          (v: any) => v.file_id === fid,
-        ).length,
+        (await ok("library", `/files/${fid}/versions`, undefined, "alice"))
+          .length,
         3,
       );
     },
@@ -1361,7 +1294,7 @@ test("通知公告：发布、阅读范围与版本已读记录", async (t) => {
       2,
     );
   });
-  await t.test("不能用空阅读范围或无模块权限成员发布", async () => {
+  await t.test("不能用空阅读范围或无应用权限成员发布", async () => {
     assert.equal(
       (
         await request(
@@ -1375,7 +1308,7 @@ test("通知公告：发布、阅读范围与版本已读记录", async (t) => {
     );
     await ok(
       "platform",
-      "/admin/users/" + uid.outsider,
+      teamMembers(uid.outsider),
       await grants("outsider", { notices: null }),
       "admin",
       "PATCH",
@@ -1393,7 +1326,7 @@ test("通知公告：发布、阅读范围与版本已读记录", async (t) => {
     );
     await ok(
       "platform",
-      "/admin/users/" + uid.outsider,
+      teamMembers(uid.outsider),
       await grants("outsider", { notices: "member" }),
       "admin",
       "PATCH",
@@ -1526,8 +1459,6 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
         "提交补充材料，交财务办理",
       );
       await transition("post", payment, "完成报销并记账", "bob");
-      await financeAct(eid, "report-payment", { note: "请核对到账时间" });
-      await checkHistory();
       detail = await transition("confirm", {}, "申请人确认到账，单据归档");
       assert.equal(detail.status, "archived");
       const audit = await dbs.finance.rows(
@@ -1540,7 +1471,6 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
         "上传凭证",
         "移除凭证",
         "上传补充材料",
-        "申请人反馈到账问题",
       ])
         assert.ok(audit.some((entry: any) => entry.action === action));
     },
@@ -1572,7 +1502,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
           (["carol", "admin"].includes(as) && status !== "draft") ||
           (as === "bob" && !["draft", "submitted"].includes(status));
         assert.equal(
-          (await ok("finance", "/bootstrap", undefined, as)).expenses.some(
+          (await ok("finance", "/expenses?size=100", undefined, as)).items.some(
             (e: any) => e.id === eid,
           ),
           visible,
@@ -1835,59 +1765,80 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       assert.equal((await financeDetail(eid)).reviewed_at, null);
     },
   );
-  await t.test("仅财务可记账，审核管理不得记账，财务不得自办", async () => {
-    const eid = await approvedExpense();
-    for (const as of ["admin", "carol", "alice", "publisher"])
+  await t.test(
+    "仅财务可记账，审核管理不得记账，财务可办理本人单据",
+    async () => {
+      const eid = await approvedExpense();
+      for (const as of ["admin", "carol", "alice", "publisher"])
+        assert.equal(
+          (await financeRequest(`/expenses/${eid}/post`, payment, as)).status,
+          403,
+        );
+      for (const as of ["bob", "carol", "admin"])
+        assert.equal(
+          (await financeRequest("/expenses", expenseData(), as)).status,
+          201,
+        );
+      const own = await approvedExpense();
+      await dbs.finance.run("UPDATE expenses SET applicant_id=? WHERE id=?", [
+        uid.bob,
+        own,
+      ]);
       assert.equal(
-        (await financeRequest(`/expenses/${eid}/post`, payment, as)).status,
+        (await financeRequest(`/expenses/${own}/post`, payment, "bob")).status,
+        200,
+      );
+      const posted = await financeDetail(own, "bob");
+      assert.equal(posted.status, "posted");
+      assert.equal(posted.ledger.length, 1);
+      assert.equal(
+        (await financeRequest(`/expenses/${own}/confirm`, {}, "alice")).status,
         403,
       );
-    for (const as of ["bob", "carol", "admin"])
       assert.equal(
-        (await financeRequest("/expenses", expenseData(), as)).status,
-        403,
+        (await financeRequest(`/expenses/${own}/confirm`, {}, "bob")).status,
+        200,
       );
-    const own = await approvedExpense();
-    await dbs.finance.run("UPDATE expenses SET applicant_id=? WHERE id=?", [
-      uid.bob,
-      own,
-    ]);
-    assert.equal(
-      (await financeRequest(`/expenses/${own}/post`, payment, "bob")).status,
-      403,
-    );
-    assert.equal(
-      (
-        await financeRequest(
-          `/expenses/${own}/return`,
-          { mode: "draft", reason: "不能自办" },
-          "bob",
-        )
-      ).status,
-      403,
-    );
-    assert.equal(
-      (
-        await financeRequest(
-          `/expenses/${eid}/post`,
-          { ...payment, payment_reference: "" },
-          "bob",
-        )
-      ).status,
-      400,
-    );
-    assert.equal(
-      (
-        await financeRequest(
-          `/expenses/${eid}/post`,
-          { ...payment, payment_date: "2999-01-01" },
-          "bob",
-        )
-      ).status,
-      400,
-    );
-  });
-  await t.test("记账与确认分开，到账反馈不改状态，只有本人可归档", async () => {
+      assert.equal((await financeDetail(own, "bob")).status, "archived");
+      const returned = await approvedExpense();
+      await dbs.finance.run("UPDATE expenses SET applicant_id=? WHERE id=?", [
+        uid.bob,
+        returned,
+      ]);
+      assert.equal(
+        (
+          await financeRequest(
+            `/expenses/${returned}/return`,
+            { mode: "draft", reason: "本人检查后修改金额" },
+            "bob",
+          )
+        ).status,
+        200,
+      );
+      assert.equal((await financeDetail(returned, "bob")).status, "draft");
+      assert.equal(
+        (
+          await financeRequest(
+            `/expenses/${eid}/post`,
+            { ...payment, payment_reference: "" },
+            "bob",
+          )
+        ).status,
+        400,
+      );
+      assert.equal(
+        (
+          await financeRequest(
+            `/expenses/${eid}/post`,
+            { ...payment, payment_date: "2999-01-01" },
+            "bob",
+          )
+        ).status,
+        400,
+      );
+    },
+  );
+  await t.test("记账后等待本人确认归档，未到账不提供线上反馈路径", async () => {
     const eid = await approvedExpense();
     await financeAct(eid, "post", payment, "bob");
     let e = await financeDetail(eid);
@@ -1899,8 +1850,27 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
         (await financeRequest(`/expenses/${eid}/confirm`, {}, as)).status,
         403,
       );
-    await financeAct(eid, "report-payment", { note: "银行尚未显示到账" });
-    assert.equal((await financeDetail(eid)).status, "posted");
+    const before = await financeVersion(`/expenses/${eid}`);
+    assert.equal(
+      (
+        await financeRequest(
+          `/expenses/${eid}/report-payment`,
+          {
+            note: "未到账",
+          },
+          "alice",
+        )
+      ).status,
+      404,
+    );
+    assert.deepEqual(await financeVersion(`/expenses/${eid}`), before);
+    for (const as of ["alice", "carol", "bob"]) {
+      const detail = await financeDetail(eid, as);
+      assert.equal(detail.status, "posted");
+      assert.equal(Object.hasOwn(detail, "payment_feedback"), false);
+      assert.equal(detail.confirmed_at, null);
+      assert.equal(detail.history.at(-1).action, "完成报销并记账");
+    }
     assert.equal(
       (
         await financeRequest(
@@ -1916,6 +1886,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
     assert.equal(e.status, "archived");
     assert.ok(e.confirmed_at);
     assert.equal(e.ledger.length, 1);
+    assert.equal(e.history.at(-1).action, "申请人确认到账，单据归档");
     assert.equal(
       (
         await financeRequest(
@@ -2022,11 +1993,6 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       await verify(`/expenses/${eid}/supplement`, { note: "说明" }, "alice");
       await financeAct(eid, "supplement", { note: "说明" });
       await financeAct(eid, "post", payment, "bob");
-      await verify(
-        `/expenses/${eid}/report-payment`,
-        { note: "未到账" },
-        "alice",
-      );
       await verify(`/expenses/${eid}/confirm`, {}, "alice");
     },
   );
@@ -2035,7 +2001,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
     await submitExpense(eid);
     await ok(
       "platform",
-      `/admin/users/${uid.carol}`,
+      teamMembers(uid.carol),
       await grants("carol", { finance: "member" }),
       "admin",
       "PATCH",
@@ -2056,7 +2022,7 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
     } finally {
       await ok(
         "platform",
-        `/admin/users/${uid.carol}`,
+        teamMembers(uid.carol),
         await grants("carol", { finance: "admin" }),
         "admin",
         "PATCH",
@@ -2069,25 +2035,35 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       const eid = await approvedExpense();
       await financeAct(eid, "post", payment, "bob");
       assert.equal(
-        (await financeRequest("/ledger", undefined, "alice")).status,
+        (
+          await financeRequest(
+            "/spending-ledger?source=expenses",
+            undefined,
+            "alice",
+          )
+        ).status,
         403,
       );
       for (const as of ["admin", "carol", "bob"]) {
         const result = await financeRequest(
-          "/ledger?applicant_id=" + uid.alice,
+          "/spending-ledger?source=expenses&applicant_id=" + uid.alice,
           undefined,
           as,
         );
         assert.equal(result.status, 200);
-        assert.ok(result.body.entries.some((e: any) => e.expense_id === eid));
-        const csv = await financeRequest("/ledger?format=csv", undefined, as);
+        assert.ok(result.body.entries.some((e: any) => e.request_id === eid));
+        const csv = await financeRequest(
+          "/spending-ledger?source=expenses&format=csv",
+          undefined,
+          as,
+        );
         assert.equal(csv.status, 200);
         assert.match(csv.body, /集成测试付款流水|试验材料报销/);
       }
       assert.equal(
         (
           await financeRequest(
-            "/ledger?from=2026-02-01&to=2026-01-01",
+            "/spending-ledger?source=expenses&from=2026-02-01&to=2026-01-01",
             undefined,
             "bob",
           )
@@ -2125,49 +2101,60 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
           403,
         );
         assert.ok(
-          !(await ok("finance", "/ledger", undefined, as)).entries.some(
-            (r: any) => r.expense_id === eid,
-          ),
+          !(
+            await ok(
+              "finance",
+              "/spending-ledger?source=expenses",
+              undefined,
+              as,
+            )
+          ).entries.some((r: any) => r.request_id === eid),
         );
       }
     },
   );
-  await t.test("费用类别停用不改变历史，项目关联必须有访问权限", async () => {
-    const eid = await expense({ project_id: projectId });
-    assert.equal((await financeDetail(eid)).project_id, projectId);
-    assert.equal(
-      (
-        await financeRequest(
-          "/expenses",
-          expenseData({ project_id: projectId }),
-          "outsider",
-        )
-      ).status,
-      403,
-    );
-    await ok(
-      "finance",
-      `/categories/${category}`,
-      { name: "材料费", active: false },
-      "admin",
-      "PATCH",
-    );
-    try {
+  await t.test(
+    "费用类别停用不改变已提交费用，报销不接受项目关联字段",
+    async () => {
+      const eid = await expense();
+      assert.ok(!("project_id" in (await financeDetail(eid))));
       assert.equal(
-        (await financeRequest("/expenses", expenseData(), "alice")).status,
+        (
+          await financeRequest(
+            "/expenses",
+            expenseData({ project_id: projectId }),
+            "alice",
+          )
+        ).status,
         400,
       );
-      assert.equal((await financeDetail(eid)).items[0].category_name, "材料费");
-    } finally {
       await ok(
         "finance",
         `/categories/${category}`,
-        { name: "材料费", active: true },
+        { name: "材料费", active: false },
         "admin",
         "PATCH",
       );
-    }
-  });
+      try {
+        assert.equal(
+          (await financeRequest("/expenses", expenseData(), "alice")).status,
+          400,
+        );
+        assert.equal(
+          (await financeDetail(eid)).items[0].category_name,
+          "材料费",
+        );
+      } finally {
+        await ok(
+          "finance",
+          `/categories/${category}`,
+          { name: "材料费", active: true },
+          "admin",
+          "PATCH",
+        );
+      }
+    },
+  );
   await t.test("旧撤回、作废和冲销入口不再绕过六状态流程", async () => {
     const eid = await expense();
     for (const action of ["withdraw", "cancel", "reverse", "reassign"])
@@ -2178,8 +2165,8 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       );
   });
   await t.test("财务仅有三种角色，旧审核角色不可再授权", async () => {
-    const platform = await ok("platform", "/admin/users");
-    assert.deepEqual(Object.keys(platform.modules.finance.roles).sort(), [
+    const platform = await ok("platform", `/teams/${teamId}`);
+    assert.deepEqual(Object.keys(platform.modules["sample.finance"].roles).sort(), [
       "accountant",
       "admin",
       "member",
@@ -2188,28 +2175,28 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       (
         await request(
           "platform",
-          `/admin/users/${uid.publisher}`,
+          teamMembers(uid.publisher),
           await grants("publisher", { finance: "reviewer" }),
           "admin",
           "PATCH",
         )
       ).status,
-      400,
+      409,
     );
   });
   await t.test(
-    "财务和审核账号不能新建，申请权限撤销后不能继续编辑提交",
+    "所有财务岗位均可新建，应用授权撤销后不能继续编辑提交",
     async () => {
       for (const as of ["admin", "carol", "bob"])
         assert.equal(
           (await financeRequest("/expenses", expenseData(), as)).status,
-          403,
+          201,
         );
       const eid = await expense();
       await ok(
         "platform",
-        `/admin/users/${uid.alice}`,
-        await grants("alice", { finance: "accountant" }),
+        teamMembers(uid.alice),
+        await grants("alice", { finance: null }),
         "admin",
         "PATCH",
       );
@@ -2229,15 +2216,15 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
           ).status,
           403,
         );
-        assert.ok(
-          !(
-            await ok("finance", "/bootstrap", undefined, "alice")
-          ).expenses.some((e: any) => e.id === eid),
+        assert.equal(
+          (await financeRequest("/expenses?size=100", undefined, "alice"))
+            .status,
+          403,
         );
       } finally {
         await ok(
           "platform",
-          `/admin/users/${uid.alice}`,
+          teamMembers(uid.alice),
           await grants("alice", { finance: "member" }),
           "admin",
           "PATCH",
@@ -2457,48 +2444,709 @@ test("智慧财务六状态：可见范围、职责分离与完整流程", async
       item.id,
     );
   });
-  await t.test("首页财务待办严格按本人及职责计数", async () => {
-    for (const as of ["alice", "admin", "bob"]) {
-      const summary = await ok("finance", "/summary", undefined, as);
-      const list = (await ok("finance", "/bootstrap", undefined, as)).expenses;
-      for (const status of ["draft", "supplement"] as const)
+});
+
+const sealPayload = (type = "purchase", extra: any = {}) => ({
+  type,
+  title: "集成验证采购合同",
+  partner: type === "other" ? "" : "测试供应商有限公司",
+  amount: type === "other" ? "" : "100.00",
+  bank_name: type === "purchase" ? "测试银行科技支行" : "",
+  bank_account: type === "purchase" ? "10010203040506070809" : "",
+  purpose: type === "other" ? "项目验收材料" : "",
+  seal_type: "contract",
+  copies: 2,
+  signature_required: true,
+  ...extra,
+});
+async function sealRequest(
+  path: string,
+  body?: any,
+  as = "alice",
+  method = body === undefined ? "GET" : "POST",
+  header?: any,
+) {
+  let version: any = header || {};
+  if (method !== "GET" && path !== "/requests" && !header) {
+    let pid = path.match(/^\/requests\/([^/]+)/)?.[1];
+    if (!pid && path.startsWith("/attachments/"))
+      pid = (
+        await dbs.seals.one("SELECT request_id FROM attachments WHERE id=?", [
+          path.split("/")[2],
+        ])
+      )?.request_id;
+    if (pid)
+      version = {
+        "If-Match": String(
+          (
+            await dbs.seals.one("SELECT revision FROM requests WHERE id=?", [
+              pid,
+            ])
+          ).revision,
+        ),
+      };
+  }
+  return request("seals", path, body, as, method, version);
+}
+async function sealGood(
+  path: string,
+  body?: any,
+  as = "alice",
+  method?: string,
+) {
+  const r = await sealRequest(path, body, as, method);
+  assert.ok(
+    r.status >= 200 && r.status < 300,
+    `${path}: ${r.status} ${JSON.stringify(r.body)}`,
+  );
+  return r.body;
+}
+async function newSeal(type = "purchase", extra: any = {}) {
+  return (await sealGood("/requests", sealPayload(type, extra))).id;
+}
+async function submitSeal(pid: string) {
+  await sealGood(`/requests/${pid}/attachments/original`, fileForm());
+  await sealGood(`/requests/${pid}/submit`, {});
+}
+async function approveSeal(pid: string) {
+  await sealGood(`/requests/${pid}/review`, { approve: true }, "carol");
+}
+async function stampedSeal(pid: string) {
+  await sealGood(`/requests/${pid}/attachments/scan`, fileForm(), "bob");
+  await sealGood(`/requests/${pid}/stamp`, { note: "" }, "bob");
+}
+
+test("印鉴申请：三流程、三角色、五状态和独立归档", async (t) => {
+  await t.test(
+    "各印鉴岗位可新建；严格字段、金额、材料和收款信息校验",
+    async () => {
+      for (const role of ["admin", "carol", "bob"])
         assert.equal(
-          summary[status],
-          list.filter(
-            (e: any) =>
-              as === "alice" &&
-              e.applicant_id === uid[as] &&
-              e.status === status,
-          ).length,
+          (await sealRequest("/requests", sealPayload(), role)).status,
+          201,
+        );
+      for (const data of [
+        sealPayload("purchase", { amount: "-1" }),
+        sealPayload("purchase", { amount: "0.001" }),
+        sealPayload("other", { amount: "1" }),
+        sealPayload("sale", { bank_name: "银行" }),
+        { ...sealPayload(), reviewer_id: uid.carol },
+      ])
+        assert.equal((await sealRequest("/requests", data)).status, 400);
+      const pid = await newSeal();
+      assert.equal(
+        (await sealRequest(`/requests/${pid}/submit`, {})).status,
+        400,
+      );
+      await sealGood(`/requests/${pid}/attachments/original`, fileForm());
+      assert.equal(
+        (await sealRequest(`/requests/${pid}/submit`, {}, "alice", "POST", {}))
+          .status,
+        428,
+      );
+      assert.equal(
+        (await sealRequest(`/requests/${pid}`, undefined, "publisher")).status,
+        403,
+      );
+    },
+  );
+  for (const type of ["purchase", "sale", "other"])
+    await t.test(`${type} 五状态角色可见范围、操作权限和归档`, async () => {
+      const pid = await newSeal(type);
+      for (const [status, advance] of [
+        ["draft", () => submitSeal(pid)],
+        ["submitted", () => approveSeal(pid)],
+        ["stamping", () => stampedSeal(pid)],
+        [
+          "confirming",
+          () => sealGood(`/requests/${pid}/confirm`, { approve: true }),
+        ],
+        ["archived", async () => {}],
+      ] as const) {
+        assert.equal((await sealGood("/requests/" + pid)).status, status);
+        for (const [as, visible] of [
+          ["alice", true],
+          ["publisher", false],
+          ["carol", status !== "draft"],
+          ["bob", ["stamping", "confirming", "archived"].includes(status)],
+        ] as const)
+          assert.equal(
+            (await sealRequest("/requests/" + pid, undefined, as)).status,
+            visible ? 200 : 403,
+            `${type} ${status} ${as}`,
+          );
+        if (status === "submitted") {
+          assert.equal(
+            (
+              await sealRequest(
+                `/requests/${pid}/review`,
+                { approve: true },
+                "bob",
+              )
+            ).status,
+            403,
+          );
+          assert.equal(
+            (
+              await sealRequest(
+                `/requests/${pid}/review`,
+                { approve: true },
+                "alice",
+              )
+            ).status,
+            403,
+          );
+        }
+        if (status === "stamping") {
+          assert.equal(
+            (
+              await sealRequest(
+                `/requests/${pid}`,
+                sealPayload(type, { title: "篡改合同" }),
+                "alice",
+                "PATCH",
+              )
+            ).status,
+            403,
+          );
+          assert.equal(
+            (await sealRequest(`/requests/${pid}/stamp`, { note: "" }, "bob"))
+              .status,
+            400,
+          );
+          assert.equal(
+            (
+              await sealRequest(
+                `/requests/${pid}/attachments/scan`,
+                fileForm(),
+                "alice",
+              )
+            ).status,
+            403,
+          );
+        }
+        if (status === "confirming")
+          assert.equal(
+            (
+              await sealRequest(
+                `/requests/${pid}/confirm`,
+                { approve: true },
+                "bob",
+              )
+            ).status,
+            403,
+          );
+        await advance();
+      }
+      const p = await sealGood("/requests/" + pid);
+      assert.equal(p.history.length, 4);
+      assert.ok(p.history.every((h: any) => !h.action.includes("上传")));
+      assert.equal(p.attachments.length, 2);
+      const f = p.attachments.find((a: any) => a.kind === "scan");
+      assert.equal(
+        (await sealRequest(`/attachments/${f.id}/content`)).status,
+        200,
+      );
+      assert.equal(
+        (
+          await sealRequest(
+            `/attachments/${f.id}/content`,
+            undefined,
+            "publisher",
+          )
+        ).status,
+        403,
+      );
+      assert.equal(
+        (await sealRequest(`/requests/${pid}/confirm`, { approve: true }))
+          .status,
+        403,
+      );
+    });
+  await t.test(
+    "任一审核人可审核；退回草稿重新审核，扫描件退回只重做材料",
+    async () => {
+      const pid = await newSeal();
+      await submitSeal(pid);
+      await sealGood(
+        `/requests/${pid}/review`,
+        { approve: false, note: "修改采购清单" },
+        "admin",
+      );
+      assert.equal((await sealGood("/requests/" + pid)).status, "draft");
+      await sealGood(
+        "/requests/" + pid,
+        sealPayload("purchase", { title: "重新审核合同" }),
+        "alice",
+        "PATCH",
+      );
+      await sealGood(`/requests/${pid}/submit`, {});
+      await sealGood(`/requests/${pid}/review`, { approve: true }, "admin");
+      await stampedSeal(pid);
+      await sealGood(`/requests/${pid}/confirm`, {
+        approve: false,
+        note: "缺少盖章页",
+      });
+      const p = await sealGood("/requests/" + pid);
+      assert.equal(p.status, "stamping");
+      assert.equal(p.scan_round, 2);
+      assert.equal(
+        (await sealRequest(`/requests/${pid}/stamp`, {}, "bob")).status,
+        400,
+      );
+      const old = p.attachments.find((a: any) => a.kind === "scan");
+      assert.equal(
+        (await sealRequest("/attachments/" + old.id, {}, "bob", "DELETE"))
+          .status,
+        403,
+      );
+      await stampedSeal(pid);
+      await sealGood(`/requests/${pid}/confirm`, { approve: true });
+      assert.equal(
+        (await sealGood("/requests/" + pid)).attachments.filter(
+          (a: any) => a.kind === "scan",
+        ).length,
+        2,
+      );
+    },
+  );
+  await t.test(
+    "资料中心与项目服务停用后，印鉴可审核归档；并发确认只执行一次",
+    async () => {
+      const stopped = ["library", "project", "finance"];
+      const ports = Object.fromEntries(
+        stopped.map((n) => [n, (servers[n].address() as any).port]),
+      );
+      for (const n of stopped)
+        await new Promise<void>((resolve) => servers[n].close(() => resolve()));
+      try {
+        const pid = await newSeal("sale");
+        await submitSeal(pid);
+        await approveSeal(pid);
+        await stampedSeal(pid);
+        const h = {
+          "If-Match": String((await sealGood("/requests/" + pid)).revision),
+        };
+        const results = await Promise.all([
+          sealRequest(
+            `/requests/${pid}/confirm`,
+            { approve: true },
+            "alice",
+            "POST",
+            h,
+          ),
+          sealRequest(
+            `/requests/${pid}/confirm`,
+            { approve: true },
+            "alice",
+            "POST",
+            h,
+          ),
+        ]);
+        assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+        assert.equal((await sealGood("/requests/" + pid)).status, "archived");
+        assert.equal(
+          (
+            await dbs.seals.one(
+              "SELECT COUNT(*) n FROM history WHERE request_id=? AND action='确认并归档'",
+              [pid],
+            )
+          ).n,
+          1,
+        );
+      } finally {
+        for (const n of stopped) {
+          servers[n] = await listen(apps[n], ports[n]);
+          process.env["OA_" + envName(n) + "_URL"] =
+            "http://127.0.0.1:" + (servers[n].address() as any).port;
+        }
+      }
+    },
+  );
+});
+
+test("对公支付：独立资料、无合同累计额度、六状态、发票冲账和报销回归", async (t) => {
+  const reimbursementBefore = await dbs.finance.rows(
+    "SELECT * FROM expenses ORDER BY id",
+  );
+  const payload = (extra: any = {}) => ({
+    purpose: "设备采购付款",
+    payee_name: "测试供应商有限公司",
+    bank_name: "测试银行科技支行",
+    bank_account: "10010203040506070809",
+    invoice_mode: "with_invoice",
+    expected_date: null,
+    invoice_number: "FP-001",
+    category_id: category,
+    amount: "10.00",
+    ...extra,
+  });
+  const version = async (pid: string) => ({
+    "If-Match": String(
+      (
+        await dbs.finance.one(
+          "SELECT COALESCE(MAX(sequence),0) revision FROM payment_history WHERE payment_id=?",
+          [pid],
+        )
+      ).revision,
+    ),
+  });
+  async function req(
+    path: string,
+    body?: any,
+    as = "alice",
+    method = body === undefined ? "GET" : "POST",
+    header?: any,
+  ) {
+    let pid = path.match(/^\/payments\/([^/]+)/)?.[1];
+    if (!pid && path.startsWith("/payment-attachments/"))
+      pid = (
+        await dbs.finance.one(
+          "SELECT payment_id FROM payment_attachments WHERE id=?",
+          [path.split("/")[2]],
+        )
+      )?.payment_id;
+    return request(
+      "finance",
+      path,
+      body,
+      as,
+      method,
+      header || (pid && method !== "GET" ? await version(pid) : {}),
+    );
+  }
+  async function good(path: string, body?: any, as = "alice", method?: string) {
+    const r = await req(path, body, as, method);
+    assert.ok(
+      r.status >= 200 && r.status < 300,
+      `${path}: ${r.status} ${JSON.stringify(r.body)}`,
+    );
+    return r.body;
+  }
+  const bankForm = () => {
+    const f = new FormData();
+    f.append(
+      "files",
+      new Blob(["银行回单"], { type: "text/plain" }),
+      "回单.txt",
+    );
+    return f;
+  };
+  const make = async (extra: any = {}) => {
+    const p = await good("/payments", payload(extra));
+    await good(`/payments/${p.id}/attachments/contract`, fileForm());
+    return p.id;
+  };
+  const attach = async (pid: string, type = "invoice", as = "alice") =>
+    good(`/payments/${pid}/attachments/${type}`, fileForm(), as);
+  async function pay(pid: string) {
+    const f = bankForm();
+    f.set("payment_date", "2026-01-02");
+    f.set("posting_date", "2026-01-03");
+    f.set("payment_reference", "BANK-001");
+    return good(`/payments/${pid}/pay`, f, "bob");
+  }
+  await t.test(
+    "每笔独立填写收款信息和上传合同，不需审核且不限制合同累计额度",
+    async () => {
+      for (const as of ["bob", "carol", "admin"])
+        assert.equal((await req("/payments", payload(), as)).status, 201);
+      assert.equal(
+        (await req("/payments", payload({ contract_id: randomUUID() }))).status,
+        400,
+      );
+      const empty = await good("/payments", payload());
+      await attach(empty.id);
+      assert.equal(
+        (await req(`/payments/${empty.id}/submit`, {})).status,
+        400,
+        "没有合同不能提交",
+      );
+      await attach(empty.id, "contract");
+      await good(`/payments/${empty.id}/submit`, {});
+      assert.equal(
+        (await req(`/payments/${empty.id}/review`, { approve: true }, "carol"))
+          .status,
+        404,
+      );
+      const results = await Promise.all([
+        req("/payments", payload({ amount: "9999999.99" })),
+        req("/payments", payload({ amount: "9999999.99" })),
+      ]);
+      assert.deepEqual(
+        results.map((r) => r.status),
+        [201, 201],
+      );
+      const pid = results[0].body.id;
+      await good(
+        `/payments/${pid}`,
+        payload({ payee_name: "另一家收款单位", amount: "99999999.99" }),
+        "alice",
+        "PATCH",
+      );
+      const d = await good(`/payments/${pid}`);
+      assert.equal(d.payee_name, "另一家收款单位");
+      assert.ok(!("contract_id" in d));
+      await good(`/payments/${pid}`, {}, "alice", "DELETE");
+      assert.equal((await req(`/payments/${pid}`)).status, 404);
+      const f = (await good(`/payments/${empty.id}`)).attachments.find(
+        (a: any) => a.document_type === "contract",
+      );
+      assert.equal(
+        (
+          await req(
+            `/payment-attachments/${f.id}/content`,
+            undefined,
+            "publisher",
+          )
+        ).status,
+        403,
+      );
+      await good(
+        `/payments/${empty.id}/return`,
+        { mode: "draft", reason: "核对付款金额" },
+        "bob",
+      );
+      assert.equal(
+        (await req(`/payments/${empty.id}`, {}, "alice", "DELETE")).status,
+        403,
+      );
+      await good(`/payments/${empty.id}/submit`, {});
+    },
+  );
+  await t.test(
+    "关闭印鉴、资料中心和项目服务后，对公提交与付款和报销仍可独立完成",
+    async () => {
+      const stopped = ["library", "seals", "project"];
+      const ports = Object.fromEntries(
+        stopped.map((n) => [n, (servers[n].address() as any).port]),
+      );
+      for (const n of stopped)
+        await new Promise<void>((resolve) => servers[n].close(() => resolve()));
+      try {
+        const pid = await make();
+        await attach(pid);
+        await good(`/payments/${pid}/submit`, {});
+        await pay(pid);
+        assert.equal((await good(`/payments/${pid}`)).status, "archived");
+        const e = reimbursementBefore.find(
+          (row: any) => row.applicant_id === uid.alice,
+        );
+        assert.ok(e, "隔离验证必须使用当前申请人可访问的报销单");
+        assert.equal((await financeDetail(e.id)).id, e.id);
+      } finally {
+        for (const n of stopped) {
+          servers[n] = await listen(apps[n], ports[n]);
+          process.env["OA_" + envName(n) + "_URL"] =
+            "http://127.0.0.1:" + (servers[n].address() as any).port;
+        }
+      }
+    },
+  );
+  await t.test(
+    "三角色六状态可见性和操作权限；补件不改资金信息，有票付款即归档",
+    async () => {
+      const pid = await make();
+      for (const [status, advance] of [
+        [
+          "draft",
+          async () => {
+            await attach(pid);
+            await good(`/payments/${pid}/submit`, {});
+          },
+        ],
+        [
+          "approved",
+          () =>
+            good(
+              `/payments/${pid}/return`,
+              { mode: "supplement", reason: "补充验收页" },
+              "bob",
+            ),
+        ],
+        [
+          "supplement",
+          async () => {
+            assert.equal(
+              (
+                await req(
+                  "/payments/" + pid,
+                  payload({ amount: "20" }),
+                  "alice",
+                  "PATCH",
+                )
+              ).status,
+              403,
+            );
+            await attach(pid, "support");
+            await good(`/payments/${pid}/supplement`, { note: "验收页齐全" });
+          },
+        ],
+        ["approved", () => pay(pid)],
+        ["archived", async () => {}],
+      ] as const) {
+        assert.equal((await good("/payments/" + pid)).status, status);
+        for (const [as, visible] of [
+          ["alice", true],
+          ["publisher", false],
+          ["carol", status !== "draft"],
+          ["bob", status !== "draft"],
+        ] as const)
+          assert.equal(
+            (await req("/payments/" + pid, undefined, as)).status,
+            visible ? 200 : 403,
+            `${status} ${as}`,
+          );
+        if (status === "approved")
+          assert.equal(
+            (
+              await req(
+                `/payments/${pid}/return`,
+                { mode: "draft", reason: "不许审核人退款" },
+                "carol",
+              )
+            ).status,
+            403,
+          );
+        await advance();
+      }
+      const p = await good("/payments/" + pid);
+      assert.equal(p.ledger.length, 1);
+      assert.equal(p.total, "10.00");
+      assert.ok(p.history.every((h: any) => !h.action.includes("上传")));
+      assert.equal(
+        (await req(`/payments/${pid}/pay`, bankForm(), "bob")).status,
+        400,
+      );
+      assert.equal(
+        (await req("/payments/" + pid, {}, "alice", "DELETE")).status,
+        403,
+      );
+    },
+  );
+  await t.test(
+    "无票付款进入补票，退回发票、再次提交及并发冲账均不再次付款记账",
+    async () => {
+      const pid = await make({
+        invoice_mode: "after_payment",
+        invoice_number: "",
+      });
+      assert.equal(
+        (await req(`/payments/${pid}/attachments/invoice`, fileForm())).status,
+        409,
+      );
+      await good(`/payments/${pid}/submit`, {});
+      await pay(pid);
+      assert.equal((await good("/payments/" + pid)).status, "invoice_pending");
+      assert.equal(
+        (
+          await req(
+            `/payments/${pid}/return`,
+            { mode: "draft", reason: "不能退" },
+            "bob",
+          )
+        ).status,
+        409,
+      );
+      assert.equal(
+        (await req(`/payments/${pid}/invoice`, { invoice_number: "FP-002" }))
+          .status,
+        400,
+      );
+      await attach(pid);
+      await good(`/payments/${pid}/invoice`, { invoice_number: "FP-002" });
+      assert.equal((await good("/payments/" + pid)).status, "writeoff");
+      for (const as of ["bob", "carol"])
+        assert.equal(
+          (await req("/payments/" + pid, undefined, as)).status,
+          200,
         );
       assert.equal(
-        summary.confirmation,
-        list.filter(
-          (e: any) =>
-            as === "alice" &&
-            e.applicant_id === uid[as] &&
-            e.status === "posted",
-        ).length,
+        (await req(`/payments/${pid}/writeoff`, { approve: true }, "carol"))
+          .status,
+        403,
       );
-      assert.equal(
-        summary.review,
-        as === "admin"
-          ? list.filter(
-              (e: any) =>
-                e.applicant_id !== uid[as] && e.status === "submitted",
-            ).length
-          : 0,
+      await good(
+        `/payments/${pid}/writeoff`,
+        { approve: false, note: "发票需更正" },
+        "bob",
       );
-      assert.equal(
-        summary.posting,
-        as === "bob"
-          ? list.filter(
-              (e: any) => e.applicant_id !== uid[as] && e.status === "approved",
-            ).length
-          : 0,
-      );
-    }
+      const d = await good("/payments/" + pid);
+      const old = d.attachments.find((a: any) => a.kind === "writeoff");
+      await good("/payment-attachments/" + old.id, {}, "alice", "DELETE");
+      await attach(pid);
+      await good(`/payments/${pid}/invoice`, { invoice_number: "FP-003" });
+      const h = await version(pid);
+      const results = await Promise.all([
+        req(`/payments/${pid}/writeoff`, { approve: true }, "bob", "POST", h),
+        req(`/payments/${pid}/writeoff`, { approve: true }, "bob", "POST", h),
+      ]);
+      assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+      assert.equal((await good("/payments/" + pid)).ledger.length, 1);
+    },
+  );
+  await t.test("独立支付并发付款只记一次；源文件和台账权限边界", async () => {
+    const pid = await make();
+    await attach(pid);
+    await good(`/payments/${pid}/submit`, {});
+    const h = await version(pid),
+      form = () => {
+        const f = bankForm();
+        f.set("payment_date", "2026-01-02");
+        f.set("posting_date", "2026-01-03");
+        f.set("payment_reference", "BANK-CONCURRENT");
+        return f;
+      };
+    const r = await Promise.all([
+      req(`/payments/${pid}/pay`, form(), "bob", "POST", h),
+      req(`/payments/${pid}/pay`, form(), "bob", "POST", h),
+    ]);
+    assert.deepEqual(r.map((r) => r.status).sort(), [200, 409]);
+    assert.equal((await good("/payments/" + pid)).ledger.length, 1);
+    const ledger = await good(
+      "/spending-ledger?source=payments",
+      undefined,
+      "bob",
+    );
+    assert.ok(
+      ledger.entries.filter((e: any) => e.source === "payments").length >= 4,
+    );
+    assert.equal((await req("/spending-ledger")).status, 403);
+    assert.equal((await req("/payment-contracts")).status, 404);
   });
+  assert.deepEqual(
+    await dbs.finance.rows("SELECT * FROM expenses ORDER BY id"),
+    reimbursementBefore,
+  );
+});
+
+test("项目、印鉴和财务停用时，资料中心仍可独立维护目录、上传和下载", async () => {
+  const stopped = ["project", "seals", "finance"];
+  const ports = Object.fromEntries(
+    stopped.map((n) => [n, (servers[n].address() as any).port]),
+  );
+  for (const n of stopped)
+    await new Promise<void>((resolve) => servers[n].close(() => resolve()));
+  try {
+    const folder = await ok("library", "/folders", {
+      name: "独立资料目录",
+      restricted: false,
+      user_ids: [],
+      write_ids: [],
+    });
+    const form = fileForm();
+    form.set("folder_id", folder.id);
+    const file = await ok("library", "/files", form);
+    assert.equal(
+      (await request("library", `/files/${file.id}/content`)).status,
+      200,
+    );
+    const data = await ok("library", "/bootstrap");
+    assert.ok(data.files.some((f: any) => f.id === file.id));
+    assert.ok(!("documents" in data));
+  } finally {
+    for (const n of stopped) servers[n] = await listen(apps[n], ports[n]);
+  }
 });
 
 test("登录限制按账号计数，单个账号失败不会封锁统一网关下的其他成员", async () => {
@@ -2565,13 +3213,18 @@ test(
         form,
       );
       const route =
-        base + "/api/" + module + "/v1/files/" + file.id + "/content";
-      const original = await fetch(route + "?download=1", {
+        base +
+        "/api/" +
+        module +
+        `/v1/teams/${teamId}/files/` +
+        file.id +
+        "/content";
+      const original = await testFetch(route + "?download=1", {
         headers: { Cookie: cookies.admin },
       });
       assert.equal(original.status, 200);
       assert.deepEqual(Buffer.from(await original.arrayBuffer()), bytes);
-      const preview = await fetch(route + "?preview=1", {
+      const preview = await testFetch(route + "?preview=1", {
         headers: { Cookie: cookies.admin },
       });
       assert.equal(preview.status, 200);
@@ -3284,14 +3937,14 @@ test("任务中心：独立日常任务、执行、验收与权限", async (t) =
     },
   );
   await t.test(
-    "撤销模块权限立即阻止访问和新分配，管理员移交待验收任务后重新提交",
+    "撤销应用权限立即阻止访问和新分配，管理员移交待验收任务后重新提交",
     async () => {
       const tid = await daily();
       await dailyAction(tid, "start");
       await dailyAction(tid, "submit");
       await ok(
         "platform",
-        "/admin/users/" + uid.carol,
+        teamMembers(uid.carol),
         await grants("carol", { "task-center": null }),
         "admin",
         "PATCH",
@@ -3349,7 +4002,7 @@ test("任务中心：独立日常任务、执行、验收与权限", async (t) =
       assert.equal((await dailyDetail(tid)).status, "done");
       await ok(
         "platform",
-        "/admin/users/" + uid.carol,
+        teamMembers(uid.carol),
         await grants("carol", { "task-center": "member" }),
         "admin",
         "PATCH",
@@ -3367,12 +4020,12 @@ test("任务中心：独立日常任务、执行、验收与权限", async (t) =
     async () => {
       const tid = await daily();
       await dailyAction(tid, "start");
-      const member = await grants("alice", {});
+      await grants("alice", {});
       await ok(
         "platform",
-        "/admin/users/" + uid.alice,
-        { ...member, active: false },
-        "admin",
+        "/operations/accounts/users/" + uid.alice,
+        { active: false, capabilities: [] },
+        "ops",
         "PATCH",
       );
       try {
@@ -3400,9 +4053,9 @@ test("任务中心：独立日常任务、执行、验收与权限", async (t) =
       } finally {
         await ok(
           "platform",
-          "/admin/users/" + uid.alice,
-          member,
-          "admin",
+          "/operations/accounts/users/" + uid.alice,
+          { active: true, capabilities: [] },
+          "ops",
           "PATCH",
         );
         const login = await request("platform", "/auth/login", {
@@ -3457,38 +4110,16 @@ test("任务中心：独立日常任务、执行、验收与权限", async (t) =
       );
       assert.equal(
         (
-          await dbs["task-center"].rows(
+          await dbs["task-center"].pool.query(
             "SHOW COLUMNS FROM tasks LIKE 'project_id'",
           )
-        ).length,
+        )[0].length,
         0,
       );
     },
   );
   await t.test(
-    "办公入口待办汇总与实际分配一致，历史终态不计入待执行",
-    async () => {
-      for (const as of ["alice", "bob", "carol"]) {
-        const data = await ok("task-center", "/bootstrap", undefined, as),
-          summary = await ok("task-center", "/summary", undefined, as);
-        assert.equal(
-          summary.execution,
-          data.tasks.filter(
-            (x: any) =>
-              x.owner_id === uid[as] && ["todo", "doing"].includes(x.status),
-          ).length,
-        );
-        assert.equal(
-          summary.review,
-          data.tasks.filter(
-            (x: any) => x.reviewer_id === uid[as] && x.status === "review",
-          ).length,
-        );
-      }
-    },
-  );
-  await t.test(
-    "任务中心停止时其余模块和平台正常，恢复后继续读取任务",
+    "任务中心停止时其余应用和平台正常，恢复后继续读取任务",
     async () => {
       const port = (servers["task-center"].address() as any).port;
       servers["task-center"].closeAllConnections();
@@ -3508,4 +4139,383 @@ test("任务中心：独立日常任务、执行、验收与权限", async (t) =
       assert.equal((await request("task-center", "/bootstrap")).status, 200);
     },
   );
+});
+
+test("全面解耦：手填项目不依赖项目记录，修改与冻结均在本应用内生效", async () => {
+  const name = "独立填写验收项目";
+  const payload = {
+    purpose: "独立验收付款",
+    project_name: "  " + name + "  ",
+    payee_name: "独立供应商",
+    bank_name: "测试银行",
+    bank_account: "123456789",
+    expected_date: null,
+    invoice_mode: "after_payment",
+    invoice_number: "",
+    category_id: category,
+    amount: "10.00",
+  };
+  const p = await ok("finance", "/payments", payload, "alice");
+  const e = await expense({ project_name: "  " + name + "  " });
+  const s = await newSeal("purchase", { project_name: "  " + name + "  " });
+  const t = await daily({ project_name: "  " + name + "  " });
+  const details = async () =>
+    Promise.all([
+      ok("finance", "/payments/" + p.id, undefined, "alice"),
+      financeDetail(e),
+      sealGood("/requests/" + s),
+      dailyDetail(t),
+    ]);
+  assert.deepEqual(
+    (await details()).map((d) => d.project_name),
+    Array(4).fill(name),
+  );
+  const project = await ok("project", "/projects", {
+    name,
+    template_version_id: template.id,
+    owner_id: uid.alice,
+    reviewer_id: uid.carol,
+    member_ids: [uid.admin, uid.alice, uid.carol],
+    start_date: "2026-01-01",
+    due_date: "2026-12-31",
+  });
+  await ok(
+    "project",
+    "/projects/" + project.id,
+    {
+      name: "项目应用已改名",
+      description: "",
+      organization: "",
+      start_date: "2026-01-01",
+      due_date: "2026-12-31",
+    },
+    "admin",
+    "PATCH",
+  );
+  assert.deepEqual(
+    (await details()).map((d) => d.project_name),
+    Array(4).fill(name),
+  );
+  let detail = await ok("finance", "/payments/" + p.id, undefined, "alice");
+  assert.equal(
+    (
+      await request(
+        "finance",
+        "/payments/" + p.id,
+        { ...payload, project_name: "本单修改" },
+        "alice",
+        "PATCH",
+        { "If-Match": String(detail.revision) },
+      )
+    ).status,
+    200,
+  );
+  assert.deepEqual(
+    (await details()).map((d) => d.project_name),
+    ["本单修改", name, name, name],
+  );
+  await ok(
+    "finance",
+    "/expenses/" + e,
+    expenseData({ project_name: "" }),
+    "alice",
+    "PATCH",
+  );
+  await sealGood(
+    "/requests/" + s,
+    sealPayload("purchase", { project_name: "" }),
+    "alice",
+    "PATCH",
+  );
+  await ok(
+    "task-center",
+    "/tasks/" + t,
+    dailyData({ project_name: "", revision: (await dailyDetail(t)).revision }),
+    "admin",
+    "PATCH",
+  );
+  assert.deepEqual(
+    (await details()).map((d) => d.project_name),
+    ["本单修改", "", "", ""],
+  );
+  for (const invalid of ["x".repeat(161), 123, null]) {
+    assert.equal(
+      (
+        await financeRequest(
+          "/expenses",
+          expenseData({ project_name: invalid }),
+          "alice",
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request(
+          "finance",
+          "/payments",
+          { ...payload, project_name: invalid },
+          "alice",
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await sealRequest(
+          "/requests",
+          sealPayload("other", { project_name: invalid }),
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request(
+          "task-center",
+          "/tasks",
+          dailyData({ project_name: invalid }),
+        )
+      ).status,
+      400,
+    );
+  }
+  for (const [module, path, body, as] of [
+    ["finance", "/expenses", expenseData(), "alice"],
+    ["finance", "/payments", payload, "alice"],
+    ["seals", "/requests", sealPayload(), "alice"],
+    ["task-center", "/tasks", dailyData(), "admin"],
+  ] as const)
+    assert.equal(
+      (await request(module, path, { ...body, project_id: project.id }, as))
+        .status,
+      400,
+    );
+  await submitExpense(e);
+  assert.equal(
+    (
+      await financeRequest(
+        "/expenses/" + e,
+        expenseData({ project_name: "不能修改" }),
+        "alice",
+        "PATCH",
+      )
+    ).status,
+    409,
+  );
+  await submitSeal(s);
+  await approveSeal(s);
+  assert.equal(
+    (
+      await sealRequest(
+        "/requests/" + s,
+        sealPayload("purchase", { project_name: "不能修改" }),
+        "alice",
+        "PATCH",
+      )
+    ).status,
+    403,
+  );
+  await dailyAction(t, "start");
+  await dailyAction(t, "submit");
+  assert.equal(
+    (
+      await request(
+        "task-center",
+        "/tasks/" + t,
+        dailyData({
+          project_name: "不能修改",
+          revision: (await dailyDetail(t)).revision,
+        }),
+        "admin",
+        "PATCH",
+      )
+    ).status,
+    409,
+  );
+  detail = await ok("finance", "/payments/" + p.id, undefined, "alice");
+  const uploaded = await request(
+    "finance",
+    `/payments/${p.id}/attachments/contract`,
+    fileForm(),
+    "alice",
+    "POST",
+    { "If-Match": String(detail.revision) },
+  );
+  assert.equal(uploaded.status, 201);
+  assert.equal(
+    (
+      await request(
+        "finance",
+        `/payments/${p.id}/submit`,
+        {},
+        "alice",
+        "POST",
+        { "If-Match": String(uploaded.body.revision) },
+      )
+    ).status,
+    200,
+  );
+  detail = await ok("finance", "/payments/" + p.id, undefined, "alice");
+  assert.equal(
+    (
+      await request(
+        "finance",
+        "/payments/" + p.id,
+        { ...payload, project_name: "不能修改" },
+        "alice",
+        "PATCH",
+        { "If-Match": String(detail.revision) },
+      )
+    ).status,
+    403,
+  );
+});
+
+test("七个业务应用逐一独立运行：其余六个服务停止后仍可读写", async (t) => {
+  const business = names.filter((n) => n !== "platform");
+  for (const target of business)
+    await t.test(target, async () => {
+      const stopped = business.filter((n) => n !== target);
+      const ports = Object.fromEntries(
+        stopped.map((n) => [n, (servers[n].address() as any).port]),
+      );
+      for (const n of stopped) {
+        servers[n].closeAllConnections();
+        await new Promise<void>((resolve) => servers[n].close(() => resolve()));
+      }
+      try {
+        assert.equal((await request("platform", "/bootstrap")).status, 200);
+        for (const n of stopped)
+          assert.equal(
+            (await request(n, n === "project" ? "/workspace" : "/bootstrap"))
+              .status,
+            503,
+          );
+        assert.equal(
+          (
+            await request(
+              target,
+              target === "project" ? "/workspace" : "/bootstrap",
+            )
+          ).status,
+          200,
+        );
+        if (target === "project")
+          await ok(target, "/projects", {
+            name: "独立运行项目",
+            template_version_id: template.id,
+            owner_id: uid.alice,
+            reviewer_id: uid.carol,
+            member_ids: [uid.admin, uid.alice, uid.carol],
+            start_date: "2026-01-01",
+            due_date: "2026-12-31",
+          });
+        if (target === "library") {
+          const folder = await ok(target, "/folders", {
+            name: "独立运行资料",
+            restricted: false,
+            user_ids: [],
+            write_ids: [],
+          });
+          const form = fileForm();
+          form.set("folder_id", folder.id);
+          const file = await ok(target, "/files", form);
+          assert.equal(
+            (await request(target, `/files/${file.id}/content`)).status,
+            200,
+          );
+        }
+        if (target === "notices") {
+          const notice = await ok(target, "/notices", {
+            title: "独立运行公告",
+            body: "独立发布内容",
+            audience: "all",
+            user_ids: [],
+            pinned: false,
+          });
+          await ok(target, `/notices/${notice.id}/publish`, {});
+        }
+        if (target === "finance") {
+          const eid = await expense({ project_name: "不存在于项目应用" });
+          await submitExpense(eid);
+        }
+        if (target === "task-center") {
+          const tid = await daily({ project_name: "不存在于项目应用" });
+          await dailyAction(tid, "start");
+        }
+        if (target === "feedback") {
+          const uploaded = await ok(
+            target,
+            "/attachments",
+            fileForm("独立反馈.txt", "其他业务服务停机时仍可反馈"),
+            "alice",
+          );
+          const f = await ok(
+            target,
+            "/feedback",
+            {
+              type: "issue",
+              scope: "sample.finance",
+              title: "财务暂时不可用",
+              description: "无法进入财务页面",
+              attachment_ids: [uploaded.id],
+              request_key: randomUUID(),
+            },
+            "alice",
+          );
+          assert.equal(
+            (
+              await request(
+                target,
+                `/feedback/${f.id}/messages`,
+                {
+                  action: "reply",
+                  body: "已收到，正在排查",
+                  request_key: randomUUID(),
+                },
+                "admin",
+                "POST",
+                { "If-Match": "1" },
+              )
+            ).status,
+            200,
+          );
+          assert.equal(
+            (
+              await request(
+                target,
+                `/attachments/${uploaded.id}/content`,
+                undefined,
+                "alice",
+              )
+            ).status,
+            200,
+          );
+        }
+        if (target === "seals") {
+          const sid = await newSeal("other", {
+            project_name: "不存在于项目应用",
+          });
+          await submitSeal(sid);
+          await approveSeal(sid);
+        }
+      } finally {
+        for (const n of stopped) servers[n] = await listen(apps[n], ports[n]);
+      }
+    });
+});
+
+test("首页专用业务摘要接口已删除", async () => {
+  for (const module of ["finance", "seals", "task-center"])
+    assert.equal((await request(module, "/summary")).status, 404);
+});
+
+registerFeedbackTests({
+  teamId,
+  request,
+  ok,
+  uid,
+  dbs,
+  grants,
 });
