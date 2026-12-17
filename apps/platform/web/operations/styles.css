@@ -1,0 +1,144 @@
+.ops-attention {
+  margin-bottom: 24px;
+  padding: 20px 24px;
+  border-left: 3px solid #d97706;
+}
+.ops-attention h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+.ops-attention a {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 0;
+  color: var(--text);
+  text-decoration: none;
+}
+.ops-attention a span {
+  flex: 1;
+  color: var(--muted);
+}
+.ops-card-summary {
+  display: block;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ops-table {
+  margin-top: 16px;
+  max-height: calc(100vh - 460px);
+  overflow: auto;
+}
+.ops-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface, #fff);
+  z-index: 1;
+}
+.ops-table td {
+  vertical-align: middle;
+}
+.ops-table small,
+.ops-audit-detail small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+  font-size: 12px;
+}
+.ops-table .oa-actions {
+  flex-wrap: nowrap;
+}
+.ops-table td.ops-audit-detail {
+  max-width: 360px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ops-filter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 12px;
+}
+.ops-filter input {
+  width: 340px;
+}
+.ops-filter select {
+  min-width: 150px;
+}
+.ops-readonly {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px 32px;
+  margin: 8px 0 24px;
+}
+.ops-readonly dt {
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.ops-readonly dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ops-role-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.ops-role-row select {
+  width: 220px;
+}
+.ops-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.ops-status:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ops-status-healthy {
+  color: #047857;
+}
+.ops-status-unhealthy {
+  color: #b91c1c;
+}
+.ops-status-unknown {
+  color: #9a6700;
+}
+.ops-chart {
+  width: 100%;
+  height: 180px;
+  display: block;
+  margin: 16px 0;
+}
+.ops-history-table {
+  max-height: 310px;
+  overflow: auto;
+}
+.ops-section {
+  margin-top: 24px;
+}
+.ops-section h2 {
+  font-size: 16px;
+}
+
+.ops-cards .oa-module-card {
+  display: flex;
+  flex-direction: column;
+}
+.ops-cards .oa-module-card footer {
+  margin-top: auto;
+  padding-top: 16px;
+}
+.ops-cards .ops-card-summary {
+  margin-bottom: 16px;
+}
