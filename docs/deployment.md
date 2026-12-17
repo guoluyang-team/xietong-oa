@@ -1,83 +1,69 @@
-# 部署与独立升级
+# 部署与发布
 
-## 准备
+核心发布包包括 platform、gateway、team、app-worker；业务应用使用应用市场签名包。不要再部署七个固定业务服务或为网关手写其路由。开发和生产使用同一市场协议，沙箱驱动因操作系统不同。
 
-Node.js 24、MySQL 8.4+、私有阿里云 OSS、HTTPS 入口。`compose.yaml` 定义网关、平台、五个业务后端及 MySQL；业务服务不向主机开放端口，只有网关绑定本机 3001，MySQL 在独立内部网络。外部 Nginx 示例见 `nginx.conf.example`。
+## 本地开发
 
-在 `.env` 中设置：
+`npm run build && npm run dev` 启动构建后的核心页面和应用执行器。本地仅监听回环地址；MySQL 3307、平台 3002、网关 5173、应用隔离入口 3010。macOS 必须存在 sandbox-exec；不允许以普通无隔离子进程替代。业务应用版本在安装时固定，源码修改必须发布新版本或在明确授权的本地样例环境重新构建数据。
 
-- `APP_ORIGIN=https://公司的域名`、`COOKIE_SECURE=true`、`STORAGE_DRIVER=oss`、`SEED_DEMO=false`。
-- 六组 `OA_PLATFORM_DB_NAME/USER/PASSWORD`，以及 PROJECT / LIBRARY / NOTICES / FINANCE / TASK_CENTER 对应组，密码各不相同且至少 20 位。
-- 五组 `OA_PROJECT_SERVICE_KEY`、`OA_LIBRARY_SERVICE_KEY`、`OA_NOTICES_SERVICE_KEY`、`OA_FINANCE_SERVICE_KEY`、`OA_TASK_CENTER_SERVICE_KEY`，各使用至少 32 字节随机值。
-- `MYSQL_ROOT_PASSWORD` 仅供数据库首次初始化，常驻应用不接收该变量。
-- OSS 的 region、bucket、访问密钥。生产推荐 `OA_PROJECT_OSS_*` 等模块专用凭据，并限制对应对象前缀；通用 OSS 凭据只适合受控的小规模初始部署。
+邮件使用 `OA_MAIL_MODE=file` 与权限为私有的 `.runtime/mail-outbox`，不会发送真实邮件。Office 预览需要配置可用的 LibreOffice。新建团队不装任何业务应用；`SEED_DEMO` 只控制演示初始化。
 
-部署脚本 `npm run deploy:env` 将所需配置拆成 `deploy/env/<模块>.env`，仅平台包含五个身份服务密钥，各业务服务只有自己的数据库凭据和身份密钥，网关没有数据库凭据。文件权限为 600，已被 Git/Docker 构建忽略。缺失或不足 32 字符的身份密钥会在写入前被拒绝。容器内 LibreOffice 默认为 `/usr/bin/libreoffice`；如需覆盖，使用 `OA_DEPLOY_LIBREOFFICE_BIN`，避免沿用 macOS 开发路径。
+## Linux 生产前提
 
-## 首次部署
+1. MySQL、Docker 与 gVisor `runsc` 可用。执行器主机是可信管理边界；应用容器绝不能取得 Docker socket 或执行器管理凭据。
+2. 平台域名与应用域名使用不同的注册域名。例如 `work.example.com` 和 `*.apps-example.net`。两者均使用 HTTPS，应用需通配符 DNS 与证书。
+3. 固定 Node 24 运行镜像摘要 `OA_APP_NODE_IMAGE` 和预览镜像摘要 `OA_APP_PREVIEW_IMAGE`。Dockerfile 的 preview target 提供 LibreOffice 镜像构建示例。
+4. 为 `/var/lib/oa/market`、`/var/lib/oa/applications`、`/var/lib/oa/sockets` 配置私有持久目录。平台容器 node 用户需要 market 目录写权。执行器和宿主看到的路径须完全一致，因执行器创建的应用容器由宿主 Docker 挂载这些绝对路径。
+5. 只把网关和应用边缘入口经 TLS 反向代理开放。平台 3002、MySQL 3307、执行器入口 3010 不直接暴露公网。参照 `nginx.conf.example` 配置两套域名。
+6. 配置 SMTP_HOST/FROM 及所需认证信息、至少 32 字符的 OA_APP_WORKER_KEY/OA_MONITOR_KEY、Secure Cookie。平台 DB 账号与执行器资源管理账号分离。只有执行器拥有创建/销毁安装库和用户的管理能力。
+
+当前 compose 是单机 Linux host network 执行器部署方案。执行器连接本机映射的 MySQL 3307 和平台 3002；运行容器 `network=none`，仅通过自己挂载的 Unix sockets 使用受限代理。gVisor 的 Unix socket 挂载、数据库协议、资源限制和 Office 转换须在实际目标机器验收，不能以 compose 文件存在代替验收。
+
+## 发布核心
 
 ```sh
-npm ci
 npm run build
+npm run release:core -- platform
+npm run release:core -- gateway
+npm run release:core -- team
+npm run release:core -- app-worker
 npm run deploy:env
-for module in platform project library notices finance task-center; do
-  npm run web:publish -- "$module" 1.0.0
-done
+```
 
-docker compose up -d mysql
-# 等 MySQL 健康后，用一次性管理容器初始化六个独立库和各自 schema：
+`deploy:env` 生成权限 0600 的三个独立服务配置。SMTP 只进入平台，数据库管理凭据只进入执行器；网关没有数据库凭据。将所需秘密写入未提交的环境文件或部署秘密管理系统。`dist/releases/<组件>/` 可在工程目录之外 `npm ci --omit=dev` 后运行，team 仅静态产物。
+
+```sh
+# 在部署环境设置各核心 *_VERSION、MySQL 与平台独立凭据后：
 docker compose --profile tools run --rm db-init
-docker compose build gateway platform project library notices finance task-center
+# ADMIN_EMAIL/ADMIN_NAME/ADMIN_PASSWORD 仅用于首次独立运维账号初始化：
+docker compose run --rm platform npm run bootstrap
+# 随后移除初始化密码配置。
+docker compose up -d platform gateway app-worker
 ```
 
-在 `deploy/env/platform.env` 临时填入 `ADMIN_EMAIL`、`ADMIN_NAME`、`ADMIN_PASSWORD`（至少 12 位），执行：
+平台与团队的前端产物发布到网关使用的 `deploy/web`。`npm run web:publish -- platform`、`-- team` 只接受核心前端。业务前端随 `.oa-app` 安装，不发布进核心网关目录。
+
+## 发布业务应用
+
+开发者通过 SDK 构建签名包，上传本团队私有空间。私用需自动校验通过；公开需独立运维审核。项目方七个应用遵循相同流程。每个团队选择安装或更新，无须重启核心服务或其他应用。
+
+后端必须返回与声明一致的健康版本。数据库结构必须支持空初始化；每个更新路径必须声明迁移 SQL。数据迁移只修改本安装的新副本，失败恢复原运行。不要对已经接受业务写入的版本执行旧快照回滚。
+
+## 备份与本地样例重建
+
+`ops:backup` 仅面向本地开发。先停止平台与执行器，确保没有进行中的生命周期任务，再执行：
 
 ```sh
-docker compose run --rm platform node --import tsx apps/platform/server/bootstrap.ts
-# 随后删除该环境文件中的 ADMIN_PASSWORD 等初始化变量。
-docker compose up -d gateway platform project library notices finance task-center
+npm run ops:backup
+npm run ops:verify-backup -- /absolute/path/to/snapshot
 ```
 
-初始化只允许空账号库，不会重置已有账号。通过 Nginx HTTPS 入口访问平台后添加成员并分配应用角色。电脑浏览器通过同域 HTTPS 共用会话，Cookie 使用 HttpOnly、Secure 和 SameSite=Lax；写入接口只允许 `APP_ORIGIN` 来源。
+快照包含源码、私有环境文件、平台库、当前安装库、签名发布物及安装目录/文件。校验先验证哈希，再导入临时数据库比对各表记录数量，并实际解包文件；验证结束删除临时库，原库不变。它不应在业务写入时充当在线一致性备份。生产采用协调的数据库与持久盘快照，备份加密、异地副本及灾难恢复演练由运维部署配置。
 
-## 只升级财务
+`OA_SEED_TEAM_ID=<团队UUID> npm run db:reset-demo -- <命名空间.应用ID> [其他应用ID]` 通过与页面相同的清空、重新初始化流程处理指定安装，然后写入新样例。不得用于生产，不删除团队和全局账号，不恢复已撤销岗位，不修改其他团队。外部应用没有本项目专有的样例生成器。
 
-```sh
-# 在发布构建环境运行类型检查、全量回归，再生成财务前端：
-npm test
-npm run build
-npm run build:module -- finance
-npm run web:publish -- finance 1.1.0
+## 运行验收
 
-# 设置 FINANCE_VERSION=1.1.0，其他 *_VERSION 保持当前版本。
-docker compose build finance
-# 仅执行财务所属的结构初始化脚本：
-docker compose run --rm finance node --import tsx scripts/oa-database.ts finance
-docker compose up -d --no-deps finance
-```
+`npm test`、`verify:artifacts`、`verify:releases` 在隔离测试资源执行；发布验收会在工程外安装生产依赖、启动核心、安装七个签名应用，再使用独立 npm SDK 工程上传和运行未知应用。`verify:browser-fixture` 提供使用真实服务的临时站点，手动或通过浏览器工具验收并退出清理。
 
-`web:publish` 把新资源复制到 `deploy/web/.releases/finance-1.1.0`，然后原子切换 `deploy/web/finance` 符号链接。网关只读挂载 `deploy/web`，无需重启网关、平台、项目、资料或公告。旧资源目录保留，新发布目录也保留此前的哈希资源，已打开页面仍能延迟加载旧资源。可按相同方式切回旧符号链接；后端通过原镜像标签回滚。开发环境发生结构冲突时，重建受影响的示例库；当前不提供旧财务结构迁移。
-
-网关镜像中的前端可作为构建制品备份；compose 默认采用上述独立前端挂载目录。共用依赖由每个镜像固定，构建新模块不会更改已经运行的其他镜像。
-
-任务中心及其他应用按同样方式独立发布，替换命令中的模块名及对应版本变量即可。任务中心变量前缀为 `TASK_CENTER`，模块名、路径及容器名为 `task-center`。角色统一在平台“成员与权限”中分配。
-
-## 本地开发数据重建
-
-```sh
-npm run db:reset-demo          # 项目、资料、公告、任务中心
-npm run db:reset-demo -- library notices  # 只重建指定模块
-npm run db:reset-finance       # 只重建财务
-```
-
-重建命令仅连接本机开发数据库和本地 S3 模拟器，删除目标模块的库及附件后按当前结构生成新示例，不改动平台账号、授权、会话或其他模块的数据。
-
-## 运维
-
-- 使用各服务内部 `/health` 检查其数据库连接，监控网关 5xx、身份服务可用性、数据库容量与 OSS 失败。认证服务是全平台共同依赖，应优先保障其可用性。
-- MySQL 与 OSS 必须同时备份；财务历史和公告发布快照可能引用旧对象，不应未经业务核对删除。
-- OSS 不开放公共读，前端不保存云密钥。上传限制 50 MB，入口 `client_max_body_size` 至少 52 MB。
-- 账号停用不删除业务记录。未完成项目工作由项目管理员移交；日常任务负责人或验收人失效时，在任务中心“需要移交”办理，待验收任务会回到进行中；报销待审核单由任一有效审核人接续处理，无须移交。
-- 本地 S3 模拟器只用于开发与测试，生产入口启动会拒绝使用它。
-
-容器镜像构建和真实 OSS 联通在部署环境验收，本地测试覆盖独立服务、独立数据库账号、API 网关及前端构建产物。
+本地自动化覆盖恢复、迁移失败、签名、撤权、攻击边界、业务流程及文件读写。生产 Linux Docker/gVisor、TLS、SMTP 真实投递、持久盘容量、故障切换仍需目标环境测试；当前结果见 `current-verification.md`。

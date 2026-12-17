@@ -1,10 +1,30 @@
-# Add these locations to an existing HTTPS server block for APP_ORIGIN.
-# TLS certificates and server_name are supplied by your deployment environment.
-client_max_body_size 52m;
-location / {
-  proxy_pass http://127.0.0.1:3001;
-  proxy_http_version 1.1;
-  proxy_set_header Host $host;
-  proxy_set_header X-Forwarded-Proto $scheme;
-  proxy_read_timeout 120s;
+# 两个独立注册域名的 HTTPS server 块片段；证书路径由部署环境提供。
+server {
+    listen 443 ssl;
+    server_name work.example.com;
+    # ssl_certificate ...;
+    # ssl_certificate_key ...;
+    client_max_body_size 130m;
+    location / {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+}
+server {
+    listen 443 ssl;
+    server_name *.apps-example.net;
+    # 此域名必须与平台使用不同注册域；通配符 DNS 指向同一边缘入口。
+    # ssl_certificate ...;
+    # ssl_certificate_key ...;
+    client_max_body_size 52m;
+    location / {
+        proxy_pass http://127.0.0.1:3010;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_read_timeout 120s;
+        proxy_buffering off;
+    }
 }
