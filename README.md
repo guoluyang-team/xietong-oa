@@ -48,7 +48,7 @@ npm run build:app -- finance    # 独立构建一个应用
 npm run release:core -- platform
 ```
 
-第三方开发者下载 SDK，在自己的目录创建、构建并签名应用，上传团队私有空间即可检查和安装，无需平台源码。详见 [开发标准](docs/app-development-standard.md)。发布包和核心包位于 `dist/`，测试日志和临时数据库配置位于 `.runtime/`，可读验收证据位于 `outputs/application-marketplace/`。
+第三方开发者下载 SDK，在自己的目录创建、构建并签名应用，上传团队私有空间即可检查和安装，无需平台源码。详见 [开发标准](docs/app-development-standard.md)。发布包和核心包位于 `dist/`，测试日志和临时数据库配置位于 `.runtime/`，可读验收证据保存在本机 `outputs/` 目录（已被 `.gitignore` 忽略，不提交到仓库）。
 
 样例重建必须明确团队与应用：`OA_SEED_TEAM_ID=<团队UUID> npm run db:reset-demo -- projectflow.finance`。只清空和重建这个安装，不恢复已撤销的账号或岗位，不改变其他团队或应用。正常新应用初始化不生成样例。
 

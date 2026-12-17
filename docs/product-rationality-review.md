@@ -33,4 +33,4 @@
 
 ## 验收和证据
 
-本轮完整备份及恢复核对后实施；自动化、实际浏览器、第二轮优化、独立发布及升级回退均已完成。详见 [实施清单](product-design-implementation.md) 和 [当前验收](current-verification.md)。当前导航重整后的截图保留在 `outputs/navigation-redesign/browser`，前轮框架和产品设计证据已归档于工程外备份目录，包括角色入口、资料返回、反馈认领、邀请、权限预览和最终成员信息页。
+本轮完整备份及恢复核对后实施；自动化、实际浏览器、第二轮优化、独立发布及升级回退均已完成。详见 [实施清单](product-design-implementation.md) 和 [当前验收](current-verification.md)。当前导航重整后的截图保留在本机 `outputs/navigation-redesign/browser`（不提交到仓库），前轮框架和产品设计证据已归档于工程外备份目录，包括角色入口、资料返回、反馈认领、邀请、权限预览和最终成员信息页。
