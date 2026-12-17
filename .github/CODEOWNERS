@@ -1,0 +1,9 @@
+# CODEOWNERS：指定每个路径的「代码负责人」。
+# 有人开 PR 改动了匹配的文件时，GitHub 会自动请这里列出的人来 Review。
+# 规则从上往下匹配，后面的规则优先。下面的 * 表示仓库里的所有文件，
+# 目前项目只有一位维护者，所以全部由 guoluyang 负责。
+# 以后有了模块负责人，可以在下面追加按目录划分的规则，例如：
+#   /apps/finance/  @某个用户名
+# 说明文档：https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+* @guoluyang
