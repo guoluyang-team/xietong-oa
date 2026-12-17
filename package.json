@@ -52,7 +52,7 @@
     "zod": "^4.1.13"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.0.0",
+    "@capacitor/cli": "^8.7.1",
     "@types/ali-oss": "^6.23.3",
     "@types/archiver": "^6.0.3",
     "@types/cookie-parser": "^1.4.10",
