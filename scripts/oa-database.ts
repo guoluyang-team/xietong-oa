@@ -1,18 +1,11 @@
-import { envName } from "../packages/contracts/modules.ts";
 import "dotenv/config";
 import mysql from "mysql2/promise";
-import { randomBytes, createHash } from "node:crypto";
-import { readFile, appendFile, chmod } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
+import { appendFile, chmod, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { envName } from "../packages/contracts/modules.ts";
 import { createDatabase } from "../packages/server/db.ts";
-export const services = [
-  "platform",
-  "project",
-  "library",
-  "notices",
-  "finance",
-  "task-center",
-];
+export const services = ["platform"];
 export async function provision() {
   if (process.env.NODE_ENV === "production")
     throw new Error("生产数据库应由运维账户预建，不能使用开发初始化脚本");
@@ -36,6 +29,11 @@ export async function provision() {
   );
   try {
     const newEnv: string[] = [];
+    for (const key of ["OA_MONITOR_KEY", "OA_APP_WORKER_KEY"])
+      if (!process.env[key]) {
+        process.env[key] = randomBytes(32).toString("hex");
+        newEnv.push(key + "=" + process.env[key]);
+      }
     const userHost = process.env.MYSQL_ROOT_PASSWORD ? "%" : "localhost";
     for (const name of services) {
       const prefix = "OA_" + envName(name);
@@ -43,9 +41,6 @@ export async function provision() {
         ["DB_NAME", "oa_" + name.replaceAll("-", "_")],
         ["DB_USER", "oa_" + name.replaceAll("-", "_")],
         ["DB_PASSWORD", randomBytes(24).toString("hex")],
-        ...(name === "platform"
-          ? []
-          : [["SERVICE_KEY", randomBytes(32).toString("hex")]]),
       ]) {
         const key = prefix + "_" + suffix;
         if (!process.env[key]) {
@@ -78,7 +73,7 @@ export async function provision() {
     if (newEnv.length) {
       await appendFile(
         ".env",
-        "\n# OA module services\n" + newEnv.join("\n") + "\n",
+        "\n# Platform and application worker\n" + newEnv.join("\n") + "\n",
       );
       await chmod(".env", 0o600);
     }
@@ -87,18 +82,24 @@ export async function provision() {
   }
 }
 export async function migrate(name: string) {
-  if (!services.includes(name)) throw new Error("未知模块");
+  if (!services.includes(name)) throw new Error("未知应用");
   const db = createDatabase(name);
   try {
-    const sql = await readFile(
+    const ownSchema = await readFile(
       new URL(`../apps/${name}/server/schema.sql`, import.meta.url),
       "utf8",
     );
-    for (const stmt of sql
-      .split(/;\s*(?=CREATE\b|$)/)
-      .map((s) => s.trim())
-      .filter(Boolean))
-      await db.run(stmt);
+    const sql = ownSchema;
+    const connection = await db.pool.getConnection();
+    try {
+      for (const stmt of sql
+        .split(/;\s*(?=(?:CREATE|INSERT)\b|$)/)
+        .map((s) => s.trim())
+        .filter(Boolean))
+        await connection.query(stmt);
+    } finally {
+      connection.release();
+    }
   } finally {
     await db.pool.end();
   }

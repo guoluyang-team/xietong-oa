@@ -1,41 +1,47 @@
-import "dotenv/config";
 import bcrypt from "bcryptjs";
+import "dotenv/config";
 import { z } from "zod";
+import { operationsModules } from "../../../packages/server/operations-registry.ts";
 import { id } from "../../../packages/server/core.ts";
-import { moduleIds } from "../../../packages/contracts/modules.ts";
-import { pool, one, run, transaction } from "./db.ts";
-const config = z
-  .object({
-    ADMIN_EMAIL: z.email(),
-    ADMIN_NAME: z.string().trim().min(1).default("管理员"),
-    ADMIN_PASSWORD: z.string().min(12).max(128),
-  })
-  .parse(process.env);
+import { one, pool, run, transaction } from "./db.ts";
 try {
+  const config = z
+    .object({
+      ADMIN_NAME: z.string().min(1).max(80),
+      ADMIN_EMAIL: z.email(),
+      ADMIN_PASSWORD: z.string().min(10).max(128),
+    })
+    .parse(process.env);
   await transaction(async (db) => {
-    if (await one("SELECT id FROM users LIMIT 1", [], db))
-      throw new Error("账号数据库非空，不会覆盖现有账号");
+    if (
+      await one(
+        "SELECT g.user_id FROM platform_grants g JOIN users u ON u.id=g.user_id WHERE g.capability='account_admin' AND u.account_type='operator' LIMIT 1 FOR UPDATE",
+        [],
+        db,
+      )
+    )
+      throw new Error("已存在产品账号管理员");
     const uid = id();
     await run(
-      "INSERT INTO users(id,name,email,password_hash,role,title) VALUES(?,?,?,?,?,?)",
+      "INSERT INTO users(id,name,email,password_hash,email_verified_at,account_type) VALUES(?,?,?,?,NOW(),'operator')",
       [
         uid,
         config.ADMIN_NAME,
         config.ADMIN_EMAIL.toLowerCase(),
         await bcrypt.hash(config.ADMIN_PASSWORD, 12),
-        "admin",
-        "平台管理员",
       ],
       db,
     );
-    for (const module of moduleIds)
+    for (const capability of operationsModules.map(m=>({id:m.capability})))
       await run(
-        "INSERT INTO module_grants(user_id,module_id,role) VALUES(?,?,?)",
-        [uid, module, "admin"],
+        "INSERT INTO platform_grants(user_id,capability) VALUES(?,?)",
+        [uid, capability.id],
         db,
       );
   });
-  console.log("初始管理员已创建，请从办公首页添加成员并分配模块权限。");
+  console.log(
+    "独立运维账号已创建。该账号仅可进行运维，不能创建、加入团队或开展业务。",
+  );
 } finally {
   await pool.end();
 }
