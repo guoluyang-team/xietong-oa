@@ -1,0 +1,6 @@
+{
+  "name": "@oa/app-worker",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module"
+}
