@@ -1,0 +1,26 @@
+# 自动生成发布说明的分类规则。
+# 在 GitHub 上新建 Release 时点「Generate release notes」，GitHub 会把上次发布以来合并的 PR
+# 按标签放进下面的分类。一个 PR 只会出现在第一个匹配的分类里，所以顺序很重要。
+# 说明文档：https://docs.github.com/repositories/releasing-projects-on-github/automatically-generated-release-notes
+changelog:
+  categories:
+    - title: 安全
+      labels:
+        - security
+    - title: 新功能
+      labels:
+        - enhancement
+    - title: 问题修复
+      labels:
+        - bug
+    - title: 文档
+      labels:
+        - documentation
+    # Dependabot 开的 PR 会自动带 dependencies 标签，归到这一类
+    - title: 依赖更新
+      labels:
+        - dependencies
+    # * 表示任意标签：前面都没匹配上的 PR（包括没有标签的）都放进「其他」
+    - title: 其他
+      labels:
+        - "*"
