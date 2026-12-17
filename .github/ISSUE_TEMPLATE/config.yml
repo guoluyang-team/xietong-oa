@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 提问与讨论
+    url: https://github.com/guoluyang-team/xietong-oa/discussions
+    about: 使用问题、部署求助、还不成熟的想法，请到 Discussions 交流。
+  - name: 🔒 报告安全漏洞
+    url: https://github.com/guoluyang-team/xietong-oa/security/advisories/new
+    about: 安全漏洞请通过私密漏洞报告提交，不要公开提 Issue。
