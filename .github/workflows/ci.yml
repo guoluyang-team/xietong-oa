@@ -168,7 +168,7 @@ jobs:
           OA_APP_DB_ADMIN_USER: root
         run: |
           # 只在运行器上临时修改：启动失败时把应用运行日志带进错误信息（不提交到源码）
-          perl -0pi -e 's/throw Error\("应用启动失败；请查看应用运行日志"\);/throw Error("应用启动失败 exit=" + child.exitCode + " signal=" + child.signalCode + " log=" + require("node:fs").readFileSync(path.join(r.directory, "runtime.log"), "utf8").slice(0, 3000));/' packages/app-worker/runtime.ts
+          perl -0pi -e 's/throw Error\("应用启动失败；请查看应用运行日志"\);/throw Error("应用启动失败 exit=" + child.exitCode + " signal=" + child.signalCode + " log=" + (await readFile(path.join(r.directory, "runtime.log"), "utf8")).slice(0, 3000));/' packages/app-worker/runtime.ts
           grep -n '应用启动失败' packages/app-worker/runtime.ts
           npx tsx --test --test-name-pattern='独立源码目录' tests/oa.marketplace.test.ts > "$RUNNER_TEMP/diag-test.log" 2>&1 || true
           git checkout -- packages/app-worker/runtime.ts
