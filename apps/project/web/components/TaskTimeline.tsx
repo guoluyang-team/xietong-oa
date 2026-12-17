@@ -1,12 +1,4 @@
 import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
-import {
   AlertTriangle,
   CalendarDays,
   ChevronLeft,
@@ -16,6 +8,14 @@ import {
   Minimize2,
 } from "lucide-react";
 import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import {
   calendarDay,
   calendarMonths,
   dayDate,
@@ -23,8 +23,8 @@ import {
   timelineRange,
   timelineTicks,
 } from "../../../../shared/timeline";
-import { useApp } from "../context";
 import { overdue, today } from "../api";
+import { useApp } from "../context";
 import { taskStatuses, type Project, type Task } from "../types";
 import { Avatar, Button, Progress } from "./ui";
 

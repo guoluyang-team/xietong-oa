@@ -1,0 +1,42 @@
+.oa-notice-list {
+  display: grid;
+  gap: 16px;
+}
+.oa-notice-card {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 22px 24px;
+  cursor: pointer;
+}
+.oa-notice-card:hover {
+  border-color: #a9bfe8;
+  background: #fcfdff;
+}
+.oa-notice-card h2 {
+  font-size: 17px;
+  margin: 10px 0 9px;
+}
+.oa-notice-card p {
+  font-size: 14px;
+  color: var(--muted);
+  margin-bottom: 16px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.oa-notice-card footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--subtle);
+  font-size: 12px;
+}
+.oa-notice-card .unread-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: inline-block;
+}

@@ -1,24 +1,25 @@
-import { useState, useEffect } from "react";
-import { DownloadLink } from "../components/DownloadLink";
 import {
-  Search,
-  Upload,
+  Download,
+  File,
+  FileSpreadsheet,
+  FileText,
   Folder,
   FolderPlus,
-  FileText,
-  FileSpreadsheet,
   Image,
-  File,
-  Download,
-  Trash2,
-  RotateCcw,
   LockKeyhole,
-  Settings2,
   Paperclip,
+  RotateCcw,
+  Search,
+  Settings2,
+  Trash2,
+  Upload,
 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useRememberedView } from "../../../../packages/web/list-state";
+import { bytes, dateLabel, fileURL } from "../api";
+import { DownloadLink } from "../components/DownloadLink";
+import { Avatar, Badge, Button, Empty } from "../components/ui";
 import { useApp } from "../context";
-import { API_BASE, bytes, dateLabel, fileURL } from "../api";
-import { Button, PageHeader, Empty, Badge, Avatar } from "../components/ui";
 export function FileIcon({ name, size = 21 }: { name: string; size?: number }) {
   const ext = name.split(".").pop()?.toLowerCase();
   const type = ["csv", "xlsx", "xls"].includes(ext || "")
@@ -49,6 +50,16 @@ export default function Files({ projectId }: { projectId: string }) {
   const [query, setQuery] = useState(""),
     [folder, setFolder] = useState("all"),
     [trash, setTrash] = useState(false);
+  useRememberedView(
+    "project-files:" + projectId,
+    data.user.id,
+    { query, folder, trash },
+    (v) => {
+      setQuery(v.query || "");
+      setFolder(v.folder || "all");
+      setTrash(!!v.trash);
+    },
+  );
   const pid = projectId;
   const folders = data.folders.filter((f) => f.project_id === pid);
   const files = data.files.filter(
@@ -67,7 +78,6 @@ export default function Files({ projectId }: { projectId: string }) {
     !!p && ["archived", "completed", "cancelled"].includes(p.status);
   const canManage =
     !!p && (p.owner_id === data.user.id || data.user.role !== "member");
-  const selectedFolder = folders.find((f) => f.id === folder);
   const canUpload =
     !readOnly &&
     folders.some((f) => f.can_write && (folder === "all" || f.id === folder));

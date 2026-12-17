@@ -1,38 +1,43 @@
-import { SectionNav } from "../../../packages/web/AppShell";
-import { useState, useEffect, useRef } from "react";
+import manifest from "../../../packages/contracts/manifests/task-center.json";
 import {
-  Plus,
-  Pencil,
-  Search,
+  AlertCircle,
   ArrowUpRight,
   CalendarDays,
   CheckCircle2,
-  Clock3,
   ClipboardCheck,
+  Clock3,
   LayoutGrid,
   List,
   Paperclip,
-  Trash2,
+  Pencil,
+  Plus,
   RefreshCw,
-  Send,
-  AlertCircle,
+  Search,
+  Trash2,
 } from "lucide-react";
-import { api, today, dateLabel, bytes } from "../../../packages/web/api";
+import { useEffect, useRef, useState } from "react";
+import { api, bytes, dateLabel, today } from "../../../packages/web/api";
+import { SectionNav } from "../../../packages/web/AppShell";
+import { useRememberedView } from "../../../packages/web/list-state";
+import { ListResultState } from "../../../packages/web/ListResultState";
+import { usePagination } from "../../../packages/web/Pagination";
+import { RecordActions } from "../../../packages/web/RecordActions";
+import "../../../packages/web/styles.css";
 import {
-  ModuleFrame,
-  useModule,
+  Avatar,
+  Badge,
   Button,
+  DialogActions,
+  Download,
+  Empty,
   Field,
-  People,
+  FilePreview,
   Form,
   Modal,
-  Badge,
-  Avatar,
-  Empty,
-  FilePreview,
-  Download,
+  ModuleFrame,
+  People,
+  useModule,
 } from "../../../packages/web/ui";
-import "../../../packages/web/styles.css";
 import "./styles.css";
 const module = "task-center";
 const states: Record<string, string> = {
@@ -89,6 +94,36 @@ export default function App() {
     [onlyTransfer, setOnlyTransfer] = useState(false),
     [edit, setEdit] = useState<any>(undefined),
     [selected, setSelected] = useState(query().get("id") || "");
+  useRememberedView(
+    "task-center",
+    data?.user.id,
+    {
+      view,
+      mode,
+      scope,
+      search,
+      status,
+      owner,
+      priority,
+      dueFrom,
+      dueTo,
+      onlyLate,
+      onlyTransfer,
+    },
+    (v) => {
+      setView(query().get("view") || v.view || "owned");
+      setMode(v.mode || "list");
+      setScope(v.scope || "active");
+      setSearch(v.search || "");
+      setStatus(v.status || "");
+      setOwner(v.owner || "");
+      setPriority(v.priority || "");
+      setDueFrom(v.dueFrom || "");
+      setDueTo(v.dueTo || "");
+      setOnlyLate(!!v.onlyLate);
+      setOnlyTransfer(!!v.onlyTransfer);
+    },
+  );
   const previousIdentity = useRef<string | null>(null);
   useEffect(() => {
     const identity = data ? `${data.user.id}:${data.user.role}` : null;
@@ -132,6 +167,7 @@ export default function App() {
   useEffect(() => {
     if (data && data.user.role !== "admin" && view === "all") choose("owned");
   }, [data?.user.role, view]);
+  const invalidDateRange = !!(dueFrom && dueTo && dueFrom > dueTo);
   const tasks = (data?.tasks || [])
     .filter((t: any) => {
       if (view === "owned" && t.owner_id !== data.user.id) return false;
@@ -153,7 +189,8 @@ export default function App() {
         (!dueTo || t.due_date <= dueTo) &&
         (!onlyLate || overdue(t)) &&
         (!onlyTransfer || t.needs_transfer) &&
-        (t.title + " " + t.code + " " + t.description)
+        [t.title, t.code, t.project_name]
+          .join(" ")
           .toLowerCase()
           .includes(search.toLowerCase())
       );
@@ -163,8 +200,25 @@ export default function App() {
         a.due_date.localeCompare(b.due_date) ||
         b.created_at.localeCompare(a.created_at),
     );
+  const taskPage = usePagination<any>(
+    tasks,
+    JSON.stringify([
+      view,
+      mode,
+      scope,
+      search,
+      status,
+      owner,
+      priority,
+      dueFrom,
+      dueTo,
+      onlyLate,
+      onlyTransfer,
+    ]),
+  );
   return (
     <ModuleFrame
+      title={manifest.name}
       module={module}
       state={state}
       actions={
@@ -284,7 +338,7 @@ export default function App() {
           <Search size={16} />
           <input
             aria-label="搜索任务"
-            placeholder="搜索任务名称、编号"
+            placeholder="搜索任务名称、编号、项目"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -303,7 +357,10 @@ export default function App() {
           <select
             aria-label="任务状态"
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              if (e.target.value) setScope("all");
+            }}
           >
             <option value="">全部状态</option>
             {Object.entries(states).map(([k, v]) => (
@@ -389,106 +446,42 @@ export default function App() {
           </button>
         </div>
       </div>
-      <div className="tc-result-heading">
-        <strong>{tasks.length} 项任务</strong>
-      </div>
-      {mode === "list" ? (
-        <div className="oa-panel oa-table-wrap tc-list-panel">
-          <table className="oa-table tc-table">
-            <thead>
-              <tr>
-                <th>任务</th>
-                <th>负责人</th>
-                <th>验收人</th>
-                <th>开始 / 截止</th>
-                <th>优先级</th>
-                <th>状态</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {tasks.map((t: any) => (
-                <tr key={t.id}>
-                  <td>
-                    <button
-                      className="tc-task-title"
-                      onClick={() => open(t.id)}
-                    >
-                      {t.title}
-                    </button>
-                    <span className="oa-sub">{t.code}</span>
-                  </td>
-                  <td data-label="负责人">
-                    <span className="oa-inline">
-                      <Avatar
-                        name={person(t.owner_id).name}
-                        color={person(t.owner_id).color}
-                      />
-                      {person(t.owner_id).name}
-                    </span>
-                  </td>
-                  <td data-label="验收人">{person(t.reviewer_id).name}</td>
-                  <td data-label="开始 / 截止" className="tc-cell-dates">
-                    <span>{t.start_date}</span>
-                    <span className={"oa-sub " + (overdue(t) ? "tc-late" : "")}>
-                      {t.due_date}
-                      {overdue(t) ? " · 已逾期" : ""}
-                    </span>
-                  </td>
-                  <td data-label="优先级">
-                    <Priority value={t.priority} />
-                  </td>
-                  <td data-label="状态">
-                    <Badge tone={tones[t.status]}>{states[t.status]}</Badge>
-                    {t.needs_transfer && (
-                      <span className="oa-sub tc-late">需要移交</span>
-                    )}
-                  </td>
-                  <td>
-                    <button
-                      className="oa-text-link"
-                      onClick={() => open(t.id)}
-                      aria-label={"查看" + t.title}
-                    >
-                      查看
-                      <ArrowUpRight size={15} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!tasks.length && <Empty>没有符合条件的任务</Empty>}
+      {invalidDateRange ? (
+        <div className="oa-error" role="alert">
+          截止日期起不能晚于截止日期止，请调整日期范围或重置筛选。
         </div>
       ) : (
-        <div className="tc-board" aria-label="任务状态看板">
-          {Object.entries(states).map(([key, label]) => (
-            <section className={"tc-column " + key} key={key}>
-              <header>
-                <span>
-                  <i />
-                  {label}
-                </span>
-                <Badge>
-                  {tasks.filter((t: any) => t.status === key).length}
-                </Badge>
-              </header>
-              <div>
-                {tasks
-                  .filter((t: any) => t.status === key)
-                  .map((t: any) => (
-                    <button
-                      className="tc-card"
-                      key={t.id}
-                      onClick={() => open(t.id)}
-                    >
-                      <div className="tc-card-top">
-                        <Priority value={t.priority} />
-                        {t.needs_transfer && <Badge tone="red">需要移交</Badge>}
-                      </div>
-                      <h3>{t.title}</h3>
-                      <p>{t.description || t.code}</p>
-                      <footer>
+        <>
+          <div className="tc-result-heading">
+            <strong>{tasks.length} 项任务</strong>
+          </div>
+          {mode === "list" ? (
+            <div className="oa-panel oa-table-wrap oa-data-table tc-list-panel">
+              <table className="oa-table tc-table">
+                <thead>
+                  <tr>
+                    <th>任务</th>
+                    <th>负责人</th>
+                    <th>验收人</th>
+                    <th>开始 / 截止</th>
+                    <th>优先级</th>
+                    <th>状态</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {taskPage.items.map((t: any) => (
+                    <tr key={t.id}>
+                      <td>
+                        <button
+                          className="tc-task-title"
+                          onClick={() => open(t.id)}
+                        >
+                          {t.title}
+                        </button>
+                        <span className="oa-sub">{t.code}</span>
+                      </td>
+                      <td data-label="负责人">
                         <span className="oa-inline">
                           <Avatar
                             name={person(t.owner_id).name}
@@ -496,20 +489,129 @@ export default function App() {
                           />
                           {person(t.owner_id).name}
                         </span>
-                        <span className={overdue(t) ? "tc-late" : ""}>
-                          {t.due_date.slice(5)}
-                          {overdue(t) ? " · 逾期" : ""}
+                      </td>
+                      <td data-label="验收人">{person(t.reviewer_id).name}</td>
+                      <td data-label="开始 / 截止" className="tc-cell-dates">
+                        <span>{t.start_date}</span>
+                        <span
+                          className={"oa-sub " + (overdue(t) ? "tc-late" : "")}
+                        >
+                          {t.due_date}
+                          {overdue(t) ? " · 已逾期" : ""}
                         </span>
-                      </footer>
-                    </button>
+                      </td>
+                      <td data-label="优先级">
+                        <Priority value={t.priority} />
+                      </td>
+                      <td data-label="状态">
+                        <Badge tone={tones[t.status]}>{states[t.status]}</Badge>
+                        {t.needs_transfer && (
+                          <span className="oa-sub tc-late">需要移交</span>
+                        )}
+                      </td>
+                      <td>
+                        <button
+                          className="oa-text-link"
+                          onClick={() => open(t.id)}
+                          aria-label={"查看" + t.title}
+                        >
+                          查看
+                          <ArrowUpRight size={15} />
+                        </button>
+                      </td>
+                    </tr>
                   ))}
-                {!tasks.some((t: any) => t.status === key) && (
-                  <div className="tc-column-empty">暂无任务</div>
-                )}
-              </div>
-            </section>
-          ))}
-        </div>
+                </tbody>
+              </table>
+              {taskPage.controls}
+              {!tasks.length && (
+                <ListResultState
+                  filtered={
+                    !!(
+                      search ||
+                      status ||
+                      owner ||
+                      priority ||
+                      dueFrom ||
+                      dueTo ||
+                      onlyLate ||
+                      onlyTransfer
+                    )
+                  }
+                  clear={() => {
+                    setSearch("");
+                    setStatus("");
+                    setOwner("");
+                    setPriority("");
+                    setDueFrom("");
+                    setDueTo("");
+                    setOnlyLate(false);
+                    setOnlyTransfer(false);
+                  }}
+                  empty={
+                    view === "review"
+                      ? "当前没有需要您验收的任务。"
+                      : scope === "history"
+                        ? "尚无已结束的任务。"
+                        : "当前没有任务。可以新建任务，明确执行人、截止日期与完成标准。"
+                  }
+                />
+              )}
+            </div>
+          ) : (
+            <div className="tc-board" aria-label="任务状态看板">
+              {Object.entries(states).map(([key, label]) => (
+                <section className={"tc-column " + key} key={key}>
+                  <header>
+                    <span>
+                      <i />
+                      {label}
+                    </span>
+                    <Badge>
+                      {tasks.filter((t: any) => t.status === key).length}
+                    </Badge>
+                  </header>
+                  <div>
+                    {tasks
+                      .filter((t: any) => t.status === key)
+                      .map((t: any) => (
+                        <button
+                          className="tc-card"
+                          key={t.id}
+                          onClick={() => open(t.id)}
+                        >
+                          <div className="tc-card-top">
+                            <Priority value={t.priority} />
+                            {t.needs_transfer && (
+                              <Badge tone="red">需要移交</Badge>
+                            )}
+                          </div>
+                          <h3>{t.title}</h3>
+                          <p>{t.project_name || t.code}</p>
+                          <footer>
+                            <span className="oa-inline">
+                              <Avatar
+                                name={person(t.owner_id).name}
+                                color={person(t.owner_id).color}
+                              />
+                              {person(t.owner_id).name}
+                            </span>
+                            <span className={overdue(t) ? "tc-late" : ""}>
+                              {t.due_date.slice(5)}
+                              {overdue(t) ? " · 逾期" : ""}
+                            </span>
+                          </footer>
+                        </button>
+                      ))}
+                    {!tasks.some((t: any) => t.status === key) && (
+                      <div className="tc-column-empty">暂无任务</div>
+                    )}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </>
       )}
       {edit !== undefined && data && !state.error && (
         <TaskEditor
@@ -564,6 +666,7 @@ function TaskEditor({
         onSubmit={async (f) => {
           const payload = {
             title: f.get("title"),
+            project_name: f.get("project_name"),
             description: f.get("description"),
             owner_id: owner,
             reviewer_id: reviewer,
@@ -589,7 +692,7 @@ function TaskEditor({
           saved(task?.id || r.id);
         }}
       >
-        <Field label="任务名称 *">
+        <Field label="任务名称" required>
           <input
             name="title"
             required
@@ -598,17 +701,24 @@ function TaskEditor({
             placeholder="例如：完成实验室设备维护"
           />
         </Field>
+        <Field label="项目名称">
+          <input
+            name="project_name"
+            maxLength={160}
+            defaultValue={task?.project_name || ""}
+          />
+        </Field>
         <Field label="任务说明与完成标准">
           <textarea
             name="description"
             rows={4}
             maxLength={10000}
             defaultValue={task?.description}
-            placeholder="说明工作要求与验收依据"
+            placeholder="例如：完成设备巡检，提交检查表及异常照片，由验收人核对后结束。"
           />
         </Field>
         <div className="oa-grid">
-          <Field label="负责人 *">
+          <Field label="负责人" required>
             <People
               label="任务负责人"
               users={state.data.users}
@@ -620,7 +730,7 @@ function TaskEditor({
               }}
             />
           </Field>
-          <Field label="验收人 *">
+          <Field label="验收人" required>
             <People
               label="任务验收人"
               users={state.data.users.filter((u: any) => u.id !== owner)}
@@ -629,7 +739,7 @@ function TaskEditor({
               onChange={setReviewer}
             />
           </Field>
-          <Field label="开始日期 *">
+          <Field label="开始日期" required>
             <input
               name="start_date"
               type="date"
@@ -637,7 +747,7 @@ function TaskEditor({
               defaultValue={task?.start_date || today()}
             />
           </Field>
-          <Field label="截止日期 *">
+          <Field label="截止日期" required>
             <input
               name="due_date"
               type="date"
@@ -754,7 +864,7 @@ function Detail({
     related = task?.permissions;
   return (
     <>
-      <Modal title="任务详情" wide onClose={close}>
+      <Modal title="任务详情" wide onClose={close} busy={busy}>
         {error ? (
           <div role="alert" className="oa-error">
             {error}
@@ -767,12 +877,24 @@ function Detail({
           <p>正在加载任务…</p>
         ) : (
           <>
+            <RecordActions
+              module="task-center"
+              path={"/tasks/" + task.id}
+              name={task.code}
+            />
             <div className="tc-detail-heading">
               <span className="oa-muted">{task.code}</span>
               <div className="oa-actions">
                 <Badge tone={tones[task.status]}>{states[task.status]}</Badge>
                 <Priority value={task.priority} />
                 {overdue(task) && <Badge tone="red">已逾期</Badge>}
+                <button
+                  className="oa-icon"
+                  aria-label="刷新任务详情"
+                  onClick={() => void load()}
+                >
+                  <RefreshCw size={17} />
+                </button>
               </div>
             </div>
             <h2 className="tc-detail-title">{task.title}</h2>
@@ -810,60 +932,53 @@ function Detail({
                 )}
               </div>
             )}
-            <div className="tc-task-actions">
-              {related.manage && (
-                <Button secondary onClick={() => setEdit(true)}>
-                  编辑任务
-                </Button>
-              )}
-              {related.execute && task.status === "todo" && (
-                <Button
-                  disabled={task.needs_transfer}
-                  onClick={() => setAction("start")}
-                >
-                  开始执行
-                </Button>
-              )}
-              {related.execute && task.status === "doing" && (
-                <Button
-                  disabled={task.needs_transfer}
-                  onClick={() => setAction("submit")}
-                >
-                  提交验收
-                </Button>
-              )}
-              {related.execute && task.status === "review" && (
-                <Button secondary onClick={() => setAction("withdraw")}>
-                  撤回验收
-                </Button>
-              )}
-              {related.accept && (
-                <>
-                  <Button
-                    disabled={task.needs_transfer}
-                    onClick={() => setAction("approve")}
-                  >
-                    <CheckCircle2 size={16} />
-                    验收通过
+            {(related.manage ||
+              related.cancel ||
+              (related.execute &&
+                ["todo", "doing", "review"].includes(task.status) &&
+                (!task.needs_transfer || task.status === "review")) ||
+              (related.accept && !task.needs_transfer)) && (
+              <DialogActions>
+                {related.manage && (
+                  <Button secondary onClick={() => setEdit(true)}>
+                    编辑任务
                   </Button>
-                  <Button secondary onClick={() => setAction("reject")}>
-                    退回修改
+                )}
+                {related.execute &&
+                  !task.needs_transfer &&
+                  task.status === "todo" && (
+                    <Button onClick={() => setAction("start")}>开始执行</Button>
+                  )}
+                {related.execute &&
+                  !task.needs_transfer &&
+                  task.status === "doing" && (
+                    <Button onClick={() => setAction("submit")}>
+                      提交验收
+                    </Button>
+                  )}
+                {related.execute && task.status === "review" && (
+                  <Button secondary onClick={() => setAction("withdraw")}>
+                    撤回验收
                   </Button>
-                </>
-              )}
-              {related.cancel && (
-                <Button danger secondary onClick={() => setAction("cancel")}>
-                  取消任务
-                </Button>
-              )}
-              <button
-                className="oa-icon"
-                aria-label="刷新任务详情"
-                onClick={() => void load()}
-              >
-                <RefreshCw size={17} />
-              </button>
-            </div>
+                )}
+                {related.accept && !task.needs_transfer && (
+                  <>
+                    <Button onClick={() => setAction("approve")}>
+                      <CheckCircle2 size={16} />
+                      验收通过
+                    </Button>
+                    <Button secondary onClick={() => setAction("reject")}>
+                      退回修改
+                    </Button>
+                  </>
+                )}
+                {related.cancel && (
+                  <Button danger secondary onClick={() => setAction("cancel")}>
+                    取消任务
+                  </Button>
+                )}
+              </DialogActions>
+            )}
             {notice && (
               <div className="tc-feedback" role="status">
                 {notice}
@@ -886,6 +1001,9 @@ function Detail({
             </div>
             {tab === "work" && (
               <>
+                <Field label="项目名称">
+                  <p className="oa-field-value">{task.project_name || "—"}</p>
+                </Field>
                 <h3 className="oa-section-title">任务说明与完成标准</h3>
                 <div className="tc-description">
                   {task.description || "暂无任务说明"}
@@ -1046,6 +1164,7 @@ function Detail({
                   {!task.comments.length && <Empty>暂无讨论</Empty>}
                 </div>
                 <Form
+                  inlineActions
                   submit="发送"
                   onSubmit={async () => {
                     await act(
@@ -1177,6 +1296,11 @@ function Action({
     <Modal title={title} onClose={close}>
       <Form
         submit={title}
+        submitDanger={
+          ["reject", "cancel"].includes(action) ||
+          action.startsWith("check-delete:") ||
+          action.startsWith("file-delete:")
+        }
         onCancel={close}
         onSubmit={async (f) => {
           if (action === "transfer")
@@ -1236,7 +1360,7 @@ function Action({
           </Field>
         ) : action === "transfer" ? (
           <>
-            <Field label="负责人">
+            <Field label="负责人" required>
               <People
                 label="移交负责人"
                 users={users}
@@ -1248,7 +1372,7 @@ function Action({
                 }}
               />
             </Field>
-            <Field label="验收人">
+            <Field label="验收人" required>
               <People
                 label="移交验收人"
                 users={users.filter((u) => u.id !== owner)}

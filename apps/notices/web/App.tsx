@@ -1,20 +1,25 @@
+import manifest from "../../../packages/contracts/manifests/notices.json";
+import { FileText, Pin, Plus, Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { api, bytes, dateLabel } from "../../../packages/web/api";
 import { SectionNav } from "../../../packages/web/AppShell";
-import React, { useState, useEffect } from "react";
-import { Plus, Search, Pin, Bell, FileText, Upload, X } from "lucide-react";
+import { useRememberedView } from "../../../packages/web/list-state";
+import { ListResultState } from "../../../packages/web/ListResultState";
+import { usePagination } from "../../../packages/web/Pagination";
+import { RecordActions } from "../../../packages/web/RecordActions";
+import "../../../packages/web/styles.css";
 import {
-  useModule,
-  ModuleFrame,
+  Badge,
   Button,
+  DialogActions,
+  Download,
   Field,
   Form,
   Modal,
-  Badge,
-  Empty,
+  ModuleFrame,
   PeopleChecks,
-  Download,
+  useModule,
 } from "../../../packages/web/ui";
-import { api, mutate, dateLabel, bytes } from "../../../packages/web/api";
-import "../../../packages/web/styles.css";
 const labels: Record<string, string> = {
   draft: "草稿",
   published: "已发布",
@@ -29,17 +34,47 @@ export default function App() {
     [edit, setEdit] = useState<any>(undefined),
     [error, setError] = useState(""),
     [confirm, setConfirm] = useState("");
+  const detailSequence = useRef(0);
+  const closeDetail = () => {
+    detailSequence.current++;
+    setDetail(null);
+    setConfirm("");
+  };
+  const previousIdentity = useRef("");
   useEffect(() => {
-    setTab("all");
+    const identity = data ? `${data.user.id}:${data.user.role}` : "";
+    detailSequence.current++;
+    if (
+      previousIdentity.current &&
+      identity &&
+      previousIdentity.current !== identity
+    )
+      setTab("all");
+    if (identity) previousIdentity.current = identity;
     setDetail(null);
     setEdit(undefined);
     setConfirm("");
+    return () => {
+      detailSequence.current++;
+    };
   }, [data?.user.id, data?.user.role]);
+  useEffect(() => {
+    if (detail && data && !data.notices.some((n: any) => n.id === detail.id)) {
+      closeDetail();
+      setEdit(undefined);
+    }
+  }, [data]);
+  useRememberedView("notices", data?.user.id, { tab, query }, (v) => {
+    setTab(v.tab || "all");
+    setQuery(v.query || "");
+  });
   const publisher = ["admin", "publisher"].includes(data?.user.role);
   const open = async (id: string) => {
+    const sequence = ++detailSequence.current;
     setError("");
     try {
       const n = await api("notices", "/notices/" + id);
+      if (sequence !== detailSequence.current) return;
       setDetail(n);
       if (n.status === "published" && !n.read_at) {
         await act(
@@ -48,10 +83,15 @@ export default function App() {
           "POST",
           "",
         );
-        setDetail(await api("notices", "/notices/" + id));
+        const updated = await api("notices", "/notices/" + id);
+        if (sequence === detailSequence.current) setDetail(updated);
       }
     } catch (e) {
-      setError((e as Error).message);
+      if (sequence === detailSequence.current) {
+        setError((e as Error).message);
+        setDetail(null);
+        setConfirm("");
+      }
     }
   };
   useEffect(() => {
@@ -64,8 +104,14 @@ export default function App() {
       (tab !== "unread" || !n.read_at) &&
       (n.title + n.excerpt).toLowerCase().includes(query.toLowerCase()),
   );
+  const noticePage = usePagination<any>(
+    notices,
+    JSON.stringify([tab, query]),
+    12,
+  );
   return (
     <ModuleFrame
+      title={manifest.name}
       module="notices"
       state={state}
       actions={
@@ -112,13 +158,16 @@ export default function App() {
             </div>
           )}
           <div className="oa-notice-list">
-            {notices.map((n: any) => (
+            {noticePage.items.map((n: any) => (
               <article
                 tabIndex={0}
                 role="button"
                 aria-label={n.title}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") void open(n.id);
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    void open(n.id);
+                  }
                 }}
                 className="oa-notice-card"
                 key={n.id}
@@ -157,15 +206,31 @@ export default function App() {
               </article>
             ))}
           </div>
+          {noticePage.controls}
           {!notices.length && (
             <div className="oa-panel">
-              <Empty>暂无{tab === "unread" ? "未读" : ""}公告</Empty>
+              <ListResultState
+                filtered={!!query}
+                clear={() => setQuery("")}
+                empty={
+                  tab === "unread"
+                    ? "当前没有未读公告。"
+                    : tab === "manage"
+                      ? "尚未发布公告，可先新建草稿。"
+                      : "尚无面向您的公告，发布后会显示在这里。"
+                }
+              />
             </div>
           )}
         </>
       )}
       {detail && (
-        <Modal title="公告详情" wide onClose={() => setDetail(null)}>
+        <Modal title="公告详情" wide onClose={closeDetail}>
+          <RecordActions
+            module="notices"
+            path={"/notices/" + detail.id}
+            name={detail.title}
+          />
           <div className="oa-inline" style={{ marginBottom: 15 }}>
             <Badge tone={detail.status === "published" ? "green" : "neutral"}>
               {labels[detail.status]}
@@ -231,7 +296,7 @@ export default function App() {
             </>
           )}
           {detail.can_manage && (
-            <footer className="oa-form-actions">
+            <DialogActions>
               {detail.status === "published" ? (
                 <Button secondary onClick={() => setConfirm("withdraw")}>
                   撤回公告
@@ -252,7 +317,7 @@ export default function App() {
                   </Button>
                 </>
               )}
-            </footer>
+            </DialogActions>
           )}
         </Modal>
       )}
@@ -267,6 +332,7 @@ export default function App() {
           </p>
           <Form
             submit={confirm === "publish" ? "确认发布" : "确认撤回"}
+            submitDanger={confirm === "withdraw"}
             onCancel={() => setConfirm("")}
             onSubmit={async () => {
               await act("/notices/" + detail.id + "/" + confirm);
@@ -312,6 +378,17 @@ function Editor({
   return (
     <Modal title={notice ? "编辑公告" : "新建公告"} wide onClose={close}>
       <Form
+        draft={{
+          key: "notice:" + (notice?.id || "new"),
+          revision: notice?.updated_at,
+          serverId: notice ? undefined : draftId,
+          openSaved: saved,
+          extra: { audience, people },
+          restoreExtra: (v) => {
+            setAudience(v.audience);
+            setPeople(v.people);
+          },
+        }}
         submit="保存草稿"
         onCancel={close}
         onSubmit={async (f) => {
@@ -364,12 +441,12 @@ function Editor({
           />
         </Field>
         <div className="oa-grid">
-          <Field label="阅读范围">
+          <Field label="阅读范围" required>
             <select
               value={audience}
               onChange={(e) => setAudience(e.target.value)}
             >
-              <option value="all">所有公告模块成员</option>
+              <option value="all">所有公告应用成员</option>
               <option value="selected">指定成员</option>
             </select>
           </Field>

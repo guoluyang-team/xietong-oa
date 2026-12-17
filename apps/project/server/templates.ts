@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
-import { rows, one, run, transaction, type DB } from "./db.ts";
 import { assert, id, textField, type User } from "./core.ts";
+import { one, rows, run, transaction, type DB } from "./db.ts";
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "请选择有效颜色");
 export const versionSchema = z
   .object({

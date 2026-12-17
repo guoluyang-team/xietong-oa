@@ -1,41 +1,60 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import {
-  Search,
-  FolderKanban,
+  ArrowRight,
   CheckCheck,
   FileText,
+  FolderKanban,
   Plus,
-  ArrowRight,
-  UserRound,
-  ShieldCheck,
+  Search,
 } from "lucide-react";
+import { useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import type { ModalSpec } from "../../../../shared/workflow";
 import { useApp } from "../context";
 import { TemplateEditor } from "../pages/Templates";
-import {
-  NewProject,
-  TaskForm,
-  UploadForm,
-  FolderForm,
-  val,
-  nullable,
-} from "./Forms";
-import { TaskDetail } from "./TaskDetail";
 import { FileDetail } from "./FileDetail";
 import {
-  FormModal,
-  Modal,
-  Field,
-  MemberSelect,
-  Button,
+  FolderForm,
+  NewProject,
+  nullable,
+  TaskForm,
+  UploadForm,
+  val,
+} from "./Forms";
+import { TaskDetail } from "./TaskDetail";
+import {
   Avatar,
   Badge,
+  Button,
   Empty,
+  Field,
+  FormModal,
+  MemberSelect,
+  Modal,
 } from "./ui";
 export function ModalHost() {
-  const { modal, modalDepth, open, data, mutate } = useApp();
-  if (!modal) return null;
-  const m = modal;
+  const { modals } = useApp();
+  return (
+    <>
+      {modals.map((modal, index) => (
+        <ModalEntry
+          key={[
+            index,
+            modal.kind,
+            modal.id,
+            modal.fileId,
+            modal.projectId,
+            modal.versionId,
+            modal.templateId,
+            modal.sourceVersionId,
+          ].join(":")}
+          spec={modal}
+        />
+      ))}
+    </>
+  );
+}
+function ModalEntry({ spec: m }: { spec: ModalSpec }) {
+  const { modalDepth, open, data, mutate } = useApp();
   if (m.kind === "newProject") return <NewProject />;
   if (m.kind === "template")
     return (
@@ -248,7 +267,7 @@ export function ModalHost() {
         }
         onClose={() => open(null)}
       >
-        <div className="modal-body">
+        <div>
           <p className="pre-wrap">{a?.detail}</p>
         </div>
       </Modal>
@@ -308,7 +327,7 @@ function SearchModal() {
   ];
   return (
     <Modal title="全局搜索" onClose={() => open(null)}>
-      <div className="modal-body">
+      <div>
         <div className="search-input search-large">
           <Search size={19} />
           <input
@@ -380,8 +399,8 @@ function EditFile({ id }: { id: string }) {
       <Field label="文件名称" hint="保留原文件扩展名。">
         <input name="name" defaultValue={f.name} required />
       </Field>
-      <Field label="移动到目录">
-        <select name="folder_id" defaultValue={f.folder_id}>
+      <Field label="移动到目录" required>
+        <select name="folder_id" defaultValue={f.folder_id} required>
           {data.folders
             .filter((x) => x.project_id === f.project_id && x.can_write)
             .map((x) => (
@@ -422,9 +441,15 @@ function MembersModal({ projectId }: { projectId: string }) {
   const [selected, setSelected] = useState(""),
     [owner, setOwner] = useState(p.owner_id),
     [busy, setBusy] = useState(false);
+  const acting = useRef(false);
   return (
-    <Modal title="项目成员" subtitle={p.name} onClose={() => open(null)}>
-      <div className="modal-body">
+    <Modal
+      title="项目成员"
+      subtitle={p.name}
+      onClose={() => open(null)}
+      busy={busy}
+    >
+      <div>
         <div className="members-list modal-members">
           {data.users
             .filter((u) => ids.includes(u.id))
@@ -440,6 +465,7 @@ function MembersModal({ projectId }: { projectId: string }) {
                 ) : (
                   <button
                     className="text-link"
+                    disabled={busy}
                     onClick={() =>
                       open({ kind: "removeMember", projectId, userId: u.id })
                     }
@@ -455,6 +481,7 @@ function MembersModal({ projectId }: { projectId: string }) {
           <div className="inline-controls">
             <select
               aria-label="选择新成员"
+              disabled={busy}
               value={selected}
               onChange={(e) => setSelected(e.target.value)}
             >
@@ -470,6 +497,8 @@ function MembersModal({ projectId }: { projectId: string }) {
             <Button
               disabled={!selected || busy}
               onClick={async () => {
+                if (acting.current) return;
+                acting.current = true;
                 setBusy(true);
                 try {
                   await mutate(
@@ -482,6 +511,7 @@ function MembersModal({ projectId }: { projectId: string }) {
                 } catch (e) {
                   toast((e as Error).message, true);
                 } finally {
+                  acting.current = false;
                   setBusy(false);
                 }
               }}
@@ -496,6 +526,7 @@ function MembersModal({ projectId }: { projectId: string }) {
           <div className="inline-controls">
             <select
               aria-label="选择项目负责人"
+              disabled={busy}
               value={owner}
               onChange={(e) => setOwner(e.target.value)}
             >
@@ -511,6 +542,8 @@ function MembersModal({ projectId }: { projectId: string }) {
               variant="secondary"
               disabled={owner === p.owner_id || busy}
               onClick={async () => {
+                if (acting.current) return;
+                acting.current = true;
                 setBusy(true);
                 try {
                   await mutate(
@@ -523,6 +556,7 @@ function MembersModal({ projectId }: { projectId: string }) {
                 } catch (e) {
                   toast((e as Error).message, true);
                 } finally {
+                  acting.current = false;
                   setBusy(false);
                 }
               }}

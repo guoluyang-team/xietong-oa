@@ -1,43 +1,25 @@
 import {
-  Button as SharedButton,
-  Badge as SharedBadge,
-  Modal as SharedModal,
-  Field as SharedField,
-  Avatar as SharedAvatar,
-} from "../../../../packages/web/ui";
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  Clock3,
+  Flag,
+  FolderOpen,
+} from "lucide-react";
+import { type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { PageHeading } from "../../../../packages/web/AppShell";
 import {
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type FormEvent,
-  type ButtonHTMLAttributes,
-} from "react";
-import {
-  X,
-  LoaderCircle,
-  FolderOpen,
-  ChevronRight,
-  Check,
-  Circle,
-  Clock3,
-  MoreHorizontal,
-  MessageSquare,
-  Paperclip,
-  Flag,
-  ArrowUpRight,
-} from "lucide-react";
-import { Link } from "react-router-dom";
+  Avatar as SharedAvatar,
+  Badge as SharedBadge,
+  Button as SharedButton,
+  Field as SharedField,
+  Form as SharedForm,
+  Modal as SharedModal,
+} from "../../../../packages/web/ui";
+import { dateLabel, overdue, relativeTime } from "../api";
 import { useApp } from "../context";
-import { dateLabel, overdue, relativeTime, isOpen } from "../api";
-import {
-  priorities,
-  taskStatuses,
-  type User,
-  type Task,
-  type Project,
-} from "../types";
+import { taskStatuses, type Project, type Task, type User } from "../types";
 export function Button({
   children,
   variant = "primary",
@@ -72,7 +54,7 @@ export function AvatarGroup({ ids }: { ids: string[] }) {
   return (
     <div className="avatar-group">
       {ids.slice(0, 4).map((id) => (
-        <Avatar key={id} user={data.users.find((u) => u.id === id)} size={26} />
+        <Avatar key={id} user={data.users.find((u) => u.id === id)} size={32} />
       ))}
       {ids.length > 4 && (
         <span className="oa-avatar extra">+{ids.length - 4}</span>
@@ -113,7 +95,7 @@ export function ProjectStatusBadge({ project: p }: { project: Project }) {
   return (
     <span
       className="oa-badge"
-      style={{ color: p.status_color, background: p.status_color + "14" }}
+      style={{ color: "var(--text)", background: p.status_color + "14" }}
     >
       <i style={{ background: p.status_color }} />
       {p.status_name}
@@ -142,12 +124,10 @@ export function Empty({
   );
 }
 export function PageHeader({
-  eyebrow,
   title,
   description,
   actions,
 }: {
-  eyebrow?: string;
   title: string;
   description?: string;
   actions?: ReactNode;
@@ -264,7 +244,10 @@ export function TaskTable({
               onClick={() => open({ kind: "task", id: t.id })}
               tabIndex={0}
               onKeyDown={(e) => {
-                if (e.key === "Enter") open({ kind: "task", id: t.id });
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  open({ kind: "task", id: t.id });
+                }
               }}
             >
               <td>
@@ -311,7 +294,16 @@ export function TaskTable({
                 <StatusBadge status={t.status} />
               </td>
               <td>
-                <ChevronRight size={15} className="muted" />
+                <button
+                  className="text-link"
+                  aria-label={"查看任务：" + t.title}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    open({ kind: "task", id: t.id });
+                  }}
+                >
+                  查看 <ChevronRight size={15} />
+                </button>
               </td>
             </tr>
           ))}
@@ -381,6 +373,7 @@ export function Modal({
   onClose,
   wide = false,
   closeOnBackdrop = true,
+  busy = false,
 }: {
   title: string;
   subtitle?: string;
@@ -388,6 +381,7 @@ export function Modal({
   onClose: () => void;
   wide?: boolean;
   closeOnBackdrop?: boolean;
+  busy?: boolean;
 }) {
   const { modalDepth } = useApp();
   return (
@@ -397,6 +391,7 @@ export function Modal({
       onClose={onClose}
       wide={wide}
       closeOnBackdrop={closeOnBackdrop}
+      busy={busy}
       bodyClassName="project-dialog"
       closeLabel={modalDepth > 1 ? "返回上一层" : "关闭弹窗"}
     >
@@ -422,59 +417,17 @@ export function FormModal({
   submitLabel?: string;
   wide?: boolean;
 }) {
-  const submitting = useRef(false);
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
   return (
     <Modal
       title={title}
       subtitle={subtitle}
-      onClose={() => {
-        if (!busy) onClose();
-      }}
+      onClose={onClose}
       wide={wide}
       closeOnBackdrop={false}
     >
-      <form
-        onSubmit={async (e: FormEvent<HTMLFormElement>) => {
-          e.preventDefault();
-          if (submitting.current) return;
-          submitting.current = true;
-          setBusy(true);
-          setError("");
-          try {
-            await onSubmit(new FormData(e.currentTarget));
-          } catch (e) {
-            setError((e as Error).message);
-          } finally {
-            submitting.current = false;
-            setBusy(false);
-          }
-        }}
-      >
-        <div className="modal-body">
-          {children}
-          {error && (
-            <div className="form-error" role="alert">
-              {error}
-            </div>
-          )}
-        </div>
-        <div className="modal-footer">
-          <Button
-            variant="secondary"
-            type="button"
-            disabled={busy}
-            onClick={onClose}
-          >
-            取消
-          </Button>
-          <Button disabled={busy} type="submit">
-            {busy && <LoaderCircle className="spin" size={16} />}{" "}
-            {busy ? "处理中…" : submitLabel}
-          </Button>
-        </div>
-      </form>
+      <SharedForm onSubmit={onSubmit} onCancel={onClose} submit={submitLabel}>
+        {children}
+      </SharedForm>
     </Modal>
   );
 }
@@ -482,17 +435,26 @@ export function Field({
   label,
   children,
   hint,
-  required = false,
+  required,
+  optional,
+  wide = false,
 }: {
   label: string;
   children: ReactNode;
   hint?: string;
   required?: boolean;
+  optional?: boolean;
+  wide?: boolean;
 }) {
   return (
-    <SharedField label={label + (required ? " *" : "")}>
+    <SharedField
+      label={label}
+      required={required}
+      optional={optional}
+      hint={hint}
+      wide={wide}
+    >
       {children}
-      {hint && <small>{hint}</small>}
     </SharedField>
   );
 }

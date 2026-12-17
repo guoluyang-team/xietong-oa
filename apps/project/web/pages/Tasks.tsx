@@ -1,28 +1,41 @@
-import { canTransitionTask } from "../../../../shared/workflow";
-import { useState } from "react";
 import {
-  Plus,
-  Search,
-  List,
-  Columns3,
+  AlertTriangle,
   CalendarDays,
+  Circle,
+  Columns3,
+  GanttChart,
+  List,
   MessageSquare,
   Paperclip,
-  Circle,
-  AlertTriangle,
-  GanttChart,
+  Plus,
+  Search,
 } from "lucide-react";
-import { useApp } from "../context";
-import { taskStatuses, priorities, type Task } from "../types";
+import { useState } from "react";
+import { useRememberedView } from "../../../../packages/web/list-state";
+import { canTransitionTask } from "../../../../shared/workflow";
 import { dateLabel, overdue } from "../api";
-import { Button, PageHeader, TaskTable, Avatar, Badge } from "../components/ui";
 import TaskTimeline from "../components/TaskTimeline";
+import { Avatar, Badge, Button, PageHeader, TaskTable } from "../components/ui";
+import { useApp } from "../context";
+import { priorities, taskStatuses, type Task } from "../types";
 export default function Tasks({ projectId }: { projectId?: string }) {
   const { data, open } = useApp();
+  const initialFilter = new URLSearchParams(location.search).get("filter");
   const [view, setView] = useState(projectId ? "timeline" : "list"),
     [filter, setFilter] = useState(projectId ? "all" : "mine"),
     [query, setQuery] = useState(""),
     [project, setProject] = useState("all");
+  useRememberedView(
+    "project-tasks-" + (projectId || "all"),
+    data.user.id,
+    { view, filter, query, project },
+    (v) => {
+      setView(v.view || (projectId ? "timeline" : "list"));
+      setFilter(initialFilter || v.filter || (projectId ? "all" : "mine"));
+      setQuery(v.query || "");
+      setProject(v.project || "all");
+    },
+  );
   const all = data.tasks.filter(
     (t) =>
       (!projectId || t.project_id === projectId) &&
@@ -39,7 +52,12 @@ export default function Tasks({ projectId }: { projectId?: string }) {
         (filter === "review" &&
           t.reviewer_id === data.user.id &&
           t.status === "review") ||
-        (filter === "late" && overdue(t))) &&
+        (filter === "late" && overdue(t)) ||
+        (filter === "transfer" &&
+          !["done", "cancelled"].includes(t.status) &&
+          [t.owner_id, t.reviewer_id].some(
+            (id) => id && !data.users.some((u) => u.id === id && u.active),
+          ))) &&
       t.title.toLowerCase().includes(query.toLowerCase()),
   );
   const readOnly =
@@ -52,7 +70,6 @@ export default function Tasks({ projectId }: { projectId?: string }) {
     <>
       {!projectId && (
         <PageHeader
-          eyebrow="MY TASKS"
           title="我的任务"
           actions={
             <Button onClick={() => open({ kind: "newTask" })}>
@@ -69,6 +86,7 @@ export default function Tasks({ projectId }: { projectId?: string }) {
             ["mine", "我参与的"],
             ["review", "待我验收"],
             ["late", "已逾期"],
+            ["transfer", "需要移交"],
           ].map(([v, l]) => (
             <button
               className={filter === v ? "active" : ""}

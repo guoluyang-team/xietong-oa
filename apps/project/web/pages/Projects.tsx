@@ -1,22 +1,34 @@
+import { ArrowUpRight, LayoutGrid, List, Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Search, LayoutGrid, List, ArrowUpRight } from "lucide-react";
-import { useApp } from "../context";
+import { useRememberedView } from "../../../../packages/web/list-state";
+import { dateLabel } from "../api";
 import {
+  Avatar,
   Button,
+  Empty,
   PageHeader,
   ProjectCard,
-  Empty,
   ProjectStatusBadge,
-  Avatar,
 } from "../components/ui";
-import { dateLabel } from "../api";
+import { useApp } from "../context";
 export default function Projects() {
   const { data, open } = useApp();
   const [query, setQuery] = useState(""),
     [type, setType] = useState("all"),
     [state, setState] = useState("active"),
     [view, setView] = useState("grid");
+  useRememberedView(
+    "project-projects",
+    data.user.id,
+    { query, type, state, view },
+    (v) => {
+      setQuery(v.query || "");
+      setType(v.type || "all");
+      setState(v.state || "active");
+      setView(v.view || "grid");
+    },
+  );
   const projects = data.projects.filter(
     (p) =>
       (state === "all" ||
@@ -31,7 +43,6 @@ export default function Projects() {
   return (
     <>
       <PageHeader
-        eyebrow="PROJECTS"
         title="项目中心"
         actions={
           <Button onClick={() => open({ kind: "newProject" })}>

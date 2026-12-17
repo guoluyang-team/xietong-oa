@@ -1,33 +1,34 @@
-import { useState, useEffect, useCallback } from "react";
+import {
+  ChartNoAxesCombined,
+  CheckCheck,
+  FolderKanban,
+  LayoutDashboard,
+  LoaderCircle,
+  Search,
+} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import {
   BrowserRouter,
-  Routes,
-  Route,
-  NavLink,
   Link,
+  NavLink,
+  Route,
+  Routes,
   useLocation,
 } from "react-router-dom";
-import {
-  LayoutDashboard,
-  FolderKanban,
-  CheckCheck,
-  ChartNoAxesCombined,
-  Search,
-  LoaderCircle,
-} from "lucide-react";
-import { api } from "./api";
-import type { Workspace } from "./types";
-import { WorkspaceProvider, useApp } from "./context";
-import { Empty } from "./components/ui";
-import { ModuleFrame } from "../../../packages/web/ui";
+import { currentTeamId } from "../../../packages/web/api";
 import { AppShell } from "../../../packages/web/AppShell";
+import { ModuleFrame } from "../../../packages/web/ui";
+import { api } from "./api";
 import { ModalHost } from "./components/Modals";
+import { Empty } from "./components/ui";
+import { WorkspaceProvider, useApp } from "./context";
 import Dashboard from "./pages/Dashboard";
+import Overview from "./pages/Overview";
+import ProjectDetail from "./pages/ProjectDetail";
 import Projects from "./pages/Projects";
 import Tasks from "./pages/Tasks";
-import ProjectDetail from "./pages/ProjectDetail";
-import Overview from "./pages/Overview";
 import Templates from "./pages/Templates";
+import type { Workspace } from "./types";
 
 export default function App() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
@@ -58,7 +59,7 @@ export default function App() {
     );
   return (
     <WorkspaceProvider data={workspace} onLogout={logout}>
-      <BrowserRouter basename="/project">
+      <BrowserRouter basename={`/t/${currentTeamId}/project`}>
         <Shell />
       </BrowserRouter>
     </WorkspaceProvider>
@@ -74,6 +75,7 @@ function Shell() {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
+        if (document.querySelector("dialog[open]")) return;
         open({ kind: "search" });
       }
     };

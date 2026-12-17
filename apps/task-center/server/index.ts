@@ -1,34 +1,42 @@
+import { exposeTelemetry } from "../../../packages/server/telemetry.ts";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import {
+  assert,
+  date,
+  id,
+  localDay,
+  textField,
+} from "../../../packages/server/core.ts";
+import {
+  contentType,
+  makePreview,
+  sendObject,
+  upload,
+  uploadName,
+} from "../../../packages/server/files.ts";
 import { createHttpApp, finishHttp } from "../../../packages/server/http.ts";
 import {
   authenticate,
-  identity,
-  directory,
   checkPeople,
+  directory,
+  identity,
 } from "../../../packages/server/identity.ts";
 import {
-  assert,
-  id,
-  textField,
-  date,
-  localDay,
-} from "../../../packages/server/core.ts";
+  historyRows,
+  personName,
+  sendRecord,
+} from "../../../packages/server/record-export.ts";
 import {
-  upload,
-  uploadName,
-  contentType,
-  sendObject,
-  makePreview,
-} from "../../../packages/server/files.ts";
-import {
+  deleteObject,
   initStorage,
   putObject,
-  deleteObject,
 } from "../../../packages/server/storage.ts";
+import { teamObjectKey } from "../../../packages/server/team-context.ts";
+import release from "../package.json";
 import { one, rows, run, transaction, type DB } from "./db.ts";
 export const app = createHttpApp(),
-  base = "/api/task-center/v1";
+  base = "/api/task-center/v1/teams/:teamId";
 const admin = () => identity().role === "admin";
 const manages = (t: any) => admin() || t.creator_id === identity().id;
 const executes = (t: any) => t.owner_id === identity().id;
@@ -51,9 +59,15 @@ const safeTask = (t: any) => ({
   needs_transfer: transferNeeded(t),
   permissions: permissions(t),
 });
+exposeTelemetry(app,"task-center",release.version,()=>one("SELECT 1"),true);
 app.get("/health", async (_req, res) => {
   await one("SELECT 1");
-  res.json({ ok: true, module: "task-center", api_version: 1 });
+  res.json({
+    ok: true,
+    module: "task-center",
+    version: release.version,
+    api_version: 1,
+  });
 });
 app.use(base, authenticate("task-center"));
 async function access(tid: string, db?: DB, lock = false) {
@@ -110,6 +124,7 @@ async function bump(db: DB, tid: string) {
 }
 const input = z.object({
   title: textField(160),
+  project_name: z.string().trim().max(160).default(""),
   description: z.string().trim().max(10000).default(""),
   owner_id: z.uuid(),
   reviewer_id: z.uuid(),
@@ -139,7 +154,7 @@ const actionSchema = version
 app.get(base + "/bootstrap", async (_req, res) => {
   const uid = identity().id;
   const tasks = await rows(
-    `SELECT * FROM tasks WHERE ?=1 OR creator_id=? OR owner_id=? OR reviewer_id=? ORDER BY created_at DESC,id`,
+    `SELECT id,code,title,project_name,creator_id,owner_id,reviewer_id,start_date,due_date,priority,status,revision,created_at,updated_at,completed_at FROM tasks WHERE ?=1 OR creator_id=? OR owner_id=? OR reviewer_id=? ORDER BY created_at DESC,id`,
     [admin(), uid, uid, uid],
   );
   res.setHeader("Cache-Control", "no-store");
@@ -156,18 +171,6 @@ app.get(base + "/bootstrap", async (_req, res) => {
       ).length,
       transfer: tasks.filter(transferNeeded).length,
     },
-  });
-});
-app.get(base + "/summary", async (_req, res) => {
-  const uid = identity().id;
-  const result = await one(
-    "SELECT COALESCE(SUM(owner_id=? AND status IN ('todo','doing')),0) AS execution,COALESCE(SUM(reviewer_id=? AND status='review'),0) AS review FROM tasks",
-    [uid, uid],
-  );
-  res.setHeader("Cache-Control", "no-store");
-  res.json({
-    execution: Number(result.execution),
-    review: Number(result.review),
   });
 });
 app.post(base + "/tasks", async (req, res) => {
@@ -193,7 +196,7 @@ app.post(base + "/tasks", async (req, res) => {
       return;
     }
     await run(
-      "INSERT INTO tasks(id,code,title,description,creator_id,owner_id,reviewer_id,start_date,due_date,priority) VALUES(?,?,?,?,?,?,?,?,?,?)",
+      "INSERT INTO tasks(id,code,title,project_name,description,creator_id,owner_id,reviewer_id,start_date,due_date,priority) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
       [
         tid,
         "RW-" +
@@ -201,6 +204,7 @@ app.post(base + "/tasks", async (req, res) => {
           "-" +
           tid.slice(0, 8).toUpperCase(),
         data.title,
+        data.project_name,
         data.description,
         identity().id,
         data.owner_id,
@@ -241,6 +245,55 @@ app.get(base + "/tasks/:id", async (req, res) => {
     ),
   ]);
   res.setHeader("Cache-Control", "no-store");
+  if (req.query.format) {
+    await sendRecord(
+      req,
+      res,
+      {
+        title: "任务 " + t.code,
+        fields: {
+          名称: t.title,
+          状态: (
+            {
+              todo: "未开始",
+              doing: "进行中",
+              review: "待验收",
+              done: "已完成",
+              cancelled: "已取消",
+            } as any
+          )[t.status],
+          负责人: personName(t.owner_id),
+          验收人: personName(t.reviewer_id),
+          项目名称: t.project_name || "—",
+          说明: t.description,
+          截止日期: t.due_date,
+        },
+        sections: [
+          {
+            title: "检查项",
+            rows: checklist.map((i) => ({
+              事项: i.title,
+              完成: i.done ? "是" : "否",
+            })),
+          },
+          {
+            title: "讨论",
+            rows: comments.map((c) => ({
+              时间: c.created_at,
+              成员: personName(c.author_id),
+              内容: c.body,
+            })),
+          },
+          { title: "处理记录", rows: historyRows(history) },
+        ],
+      },
+      await rows(
+        "SELECT name,object_key FROM attachments WHERE task_id=? AND deleted_at IS NULL ORDER BY created_at,id",
+        [t.id],
+      ),
+    );
+    return;
+  }
   res.json({ ...safeTask(t), checklist, attachments, comments, history });
 });
 app.patch(base + "/tasks/:id", async (req, res) => {
@@ -255,9 +308,10 @@ app.patch(base + "/tasks/:id", async (req, res) => {
     mutable(t);
     revision(t, data.revision);
     await run(
-      "UPDATE tasks SET title=?,description=?,owner_id=?,reviewer_id=?,start_date=?,due_date=?,priority=? WHERE id=?",
+      "UPDATE tasks SET title=?,project_name=?,description=?,owner_id=?,reviewer_id=?,start_date=?,due_date=?,priority=? WHERE id=?",
       [
         data.title,
+        data.project_name,
         data.description,
         data.owner_id,
         data.reviewer_id,
@@ -270,6 +324,7 @@ app.patch(base + "/tasks/:id", async (req, res) => {
     );
     const names: Record<string, string> = {
       title: "任务名称",
+      project_name: "项目名称",
       description: "任务说明",
       owner_id: "负责人",
       reviewer_id: "验收人",
@@ -489,7 +544,7 @@ app.post(
     assert(req.file, "请选择文件");
     const aid = data.id || id(),
       name = uploadName(req.file),
-      key = `task-center/${req.params.id}/${aid}/${name}`;
+      key = teamObjectKey("task-center", `${req.params.id}/${aid}/${name}`);
     let stored = false,
       preview: string | null = null,
       existing = false;
@@ -633,11 +688,11 @@ app.post(base + "/tasks/:id/comments", async (req, res) => {
   res.status(existing ? 200 : 201).json({ id: data.id });
 });
 finishHttp(app);
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) void (async () => {
   await initStorage();
   app.listen(
     Number(process.env.PORT || 3007),
     process.env.HOST || "127.0.0.1",
     () => console.log("任务中心服务已启动"),
   );
-}
+})();
