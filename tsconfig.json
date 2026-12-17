@@ -28,8 +28,7 @@
     "shared",
     "scripts/oa-*.ts",
     "scripts/dev.ts",
-    "tests/oa*.test.ts",
-    "tests/timeline.test.ts",
+    "tests/**/*.ts",
     "vite.config.ts"
   ]
 }
