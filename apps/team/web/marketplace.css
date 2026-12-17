@@ -1,0 +1,131 @@
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.market-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  min-height: 208px;
+}
+.market-card > p {
+  color: var(--muted);
+  line-height: 1.8;
+  flex: 1;
+}
+.market-card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.market-card footer > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.market-app-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.market-app-identity strong {
+  font-size: 16px;
+}
+.market-app-identity p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.market-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.market-publisher {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 16px;
+}
+.market-job-banner {
+  padding: 16px 20px;
+  background: var(--surface-muted, #f3f7f5);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 16px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.market-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 32px;
+  margin: 24px 0;
+}
+.market-facts div {
+  display: flex;
+  gap: 20px;
+}
+.market-facts dt {
+  flex: 0 0 80px;
+  color: var(--muted);
+}
+.market-facts dd {
+  margin: 0;
+}
+.market-role-list > div {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  gap: 20px;
+}
+.market-role-list span {
+  color: var(--muted);
+}
+.market-notes {
+  white-space: pre-wrap;
+  line-height: 1.8;
+}
+.market-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 20px 0;
+  line-height: 1.8;
+}
+.market-consent input {
+  width: 16px;
+  height: 16px;
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+.market-publish-actions {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+
+.market-result-count {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.market-card footer > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
