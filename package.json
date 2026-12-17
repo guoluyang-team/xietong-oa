@@ -8,7 +8,7 @@
     "dev:web": "vite --config vite.config.ts",
     "dev:api": "tsx watch apps/gateway/index.ts",
     "db:migrate": "tsx scripts/oa-database.ts",
-    "build": "tsc --noEmit && tsx scripts/oa-build.ts",
+    "build": "tsc --noEmit && tsx scripts/oa-build.ts && tsx scripts/oa-app-sdk.ts",
     "start": "tsx apps/gateway/index.ts",
     "test": "tsx --test --test-concurrency=1 tests/oa*.test.ts tests/timeline.test.ts tests/navigation.test.ts",
     "format": "prettier --write apps packages scripts/oa-*.ts",
@@ -22,7 +22,11 @@
     "db:bootstrap": "tsx apps/platform/server/bootstrap.ts",
     "web:publish": "tsx scripts/oa-publish-web.ts",
     "deploy:env": "tsx scripts/oa-deploy-env.ts",
-    "release:versions": "tsx scripts/oa-versions.ts"
+    "release:versions": "tsx scripts/oa-versions.ts",
+    "release:core": "tsx scripts/oa-package.ts",
+    "app:package": "tsx scripts/oa-market-package.ts",
+    "app:sdk": "tsx scripts/oa-app-sdk.ts",
+    "app:worker": "tsx scripts/oa-app-worker.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1000.0",
@@ -60,6 +64,7 @@
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",
+    "esbuild": "^0.28.2",
     "prettier": "^3.9.9",
     "s3rver": "^3.7.1",
     "typescript": "^5.9.3",
