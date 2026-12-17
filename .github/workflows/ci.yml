@@ -125,58 +125,9 @@ jobs:
             echo "$name=$value" >> "$GITHUB_ENV"
           done
 
-      - name: 诊断沙箱（临时，确认后删除）
-        run: |
-          sw_vers || true
-          node --version; which node; realpath "$(which node)"
-          pwd; pwd -P
-          ls -la /Users/runner | head -20 || true
-          ls -ld /Users/runner /Users/runner/work "$GITHUB_WORKSPACE" /private/tmp || true
-          /usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true && echo "sandbox-exec allow-default OK" || echo "sandbox-exec allow-default FAILED $?"
-          mkdir -p .runtime/diag/package /private/tmp/oa-diag-sock
-          echo 'console.log("sandbox runner ok", process.version)' > .runtime/diag/package/runner.cjs
-          cat > "$RUNNER_TEMP/diag.cjs" <<'JS'
-          const fs = require("fs"), path = require("path"), cp = require("child_process");
-          const node = fs.realpathSync(process.execPath), q = JSON.stringify;
-          console.log("execPath", process.execPath, "real", node);
-          for (const real of [false, true]) {
-            let pkg = path.resolve(".runtime/diag/package"); if (real) pkg = fs.realpathSync(pkg);
-            const sockets = "/private/tmp/oa-diag-sock";
-            const profile = `(version 1)
-          (deny default)
-          (allow process-fork sysctl-read mach-lookup ipc-posix* signal)
-          (allow process-exec (literal ${q(node)}))
-          (allow file-read*)
-          (deny file-read-data (require-all (require-any (subpath "/Users") (subpath "/Volumes") (subpath "/private/var") (subpath "/private/tmp") (subpath "/opt") (subpath "/usr/local") (subpath "/Library/Keychains")) (require-not (subpath ${q(path.dirname(path.dirname(node)))})) (require-not (subpath ${q(pkg)})) (require-not (subpath ${q(sockets)}))))
-          (allow file-read* (subpath ${q(path.dirname(path.dirname(node)))}) (subpath ${q(pkg)}) (subpath ${q(sockets)}))
-          (allow file-write* (subpath ${q(sockets)}) (literal "/dev/null"))`;
-            const sb = path.join(process.env.RUNNER_TEMP, "diag" + real + ".sb"); fs.writeFileSync(sb, profile);
-            const r = cp.spawnSync("/usr/bin/sandbox-exec", ["-f", sb, node, path.join(pkg, "runner.cjs")], { cwd: pkg, env: { NODE_ENV: "production" }, encoding: "utf8" });
-            console.log("realpath pkg =", real, "pkg", pkg, "status", r.status, "signal", r.signal, "error", r.error && r.error.message);
-            console.log("stdout:", r.stdout); console.log("stderr:", r.stderr);
-          }
-          JS
-          node "$RUNNER_TEMP/diag.cjs"
-
       - run: npm ci
       # 测试会把仓库里的应用打成安装包再安装，需要先有 dist/web 下的前端构建产物。
       - run: npm run build
-      - name: 诊断应用启动（临时，确认后删除）
-        env:
-          MYSQL_HOST: 127.0.0.1
-          MYSQL_PORT: ${{ env.DB_PORT }}
-          OA_APP_DB_ADMIN_USER: root
-        run: |
-          # 只在运行器上临时修改：启动失败时把应用运行日志带进错误信息（不提交到源码）
-          perl -0pi -e 's/throw Error\("应用启动失败；请查看应用运行日志"\);/throw Error("应用启动失败 exit=" + child.exitCode + " signal=" + child.signalCode + " log=" + (await readFile(path.join(r.directory, "runtime.log"), "utf8")).slice(0, 3000));/' packages/app-worker/runtime.ts
-          grep -n '应用启动失败' packages/app-worker/runtime.ts
-          npx tsx --test --test-name-pattern='独立源码目录' tests/oa.marketplace.test.ts > "$RUNNER_TEMP/diag-test.log" 2>&1 || true
-          git checkout -- packages/app-worker/runtime.ts
-          echo "== test log (tail)"
-          tail -80 "$RUNNER_TEMP/diag-test.log"
-          echo "== node sandbox denials"
-          sudo log show --style compact --last 10m --predicate 'eventMessage CONTAINS "Sandbox: node("' 2>/dev/null | head -60 || true
-
       - run: npm test
         env:
           MYSQL_HOST: 127.0.0.1
