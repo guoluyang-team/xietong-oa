@@ -128,7 +128,9 @@ jobs:
       - name: 诊断沙箱（临时，确认后删除）
         run: |
           sw_vers || true
+          node --version; which node; realpath "$(which node)"
           pwd; pwd -P
+          ls -la /Users/runner | head -20 || true
           ls -ld /Users/runner /Users/runner/work "$GITHUB_WORKSPACE" /private/tmp || true
           /usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true && echo "sandbox-exec allow-default OK" || echo "sandbox-exec allow-default FAILED $?"
           mkdir -p .runtime/diag/package /private/tmp/oa-diag-sock
@@ -176,7 +178,7 @@ jobs:
           grep -E '^ℹ (tests|pass|fail)' "$RUNNER_TEMP/diag-test.log" || true
           for f in "$RUNNER_TEMP"/rtlogs/*; do echo "== $f"; head -60 "$f"; done
           echo "== sandbox denials"
-          log show --style compact --last 5m --predicate 'sender == "Sandbox"' 2>/dev/null | grep -i deny | head -80 || true
+          sudo log show --style compact --last 10m --predicate 'sender == "Sandbox" OR eventMessage CONTAINS "deny("' 2>/dev/null | grep -i 'node\|deny' | head -120 || true
 
       - run: npm test
         env:
