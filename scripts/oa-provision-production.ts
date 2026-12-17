@@ -1,7 +1,7 @@
-import { envName } from "../packages/contracts/modules.ts";
 import "dotenv/config";
 import mysql from "mysql2/promise";
-import { services, migrate } from "./oa-database.ts";
+import { envName } from "../packages/contracts/modules.ts";
+import { migrate, services } from "./oa-database.ts";
 if (process.env.SEED_DEMO === "true")
   throw new Error("生产初始化不能启用示例数据");
 if (!process.env.MYSQL_ROOT_PASSWORD)
