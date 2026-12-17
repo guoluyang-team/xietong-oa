@@ -1,0 +1,43 @@
+# Dependabot 版本更新配置：Dependabot 按下面的时间表检查依赖，有新版本就自动开 PR。
+# 安全更新（依赖出现已知漏洞时的修复 PR）不受这里的时间表限制，发现后会尽快提出。
+# 说明文档：https://docs.github.com/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+version: 2
+updates:
+  # npm 依赖：根目录的 package.json 和 package-lock.json
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    # 同时最多开 5 个版本更新 PR，处理完旧的才会开新的，避免一下子堆太多
+    open-pull-requests-limit: 5
+    # 设置 labels 后会替换 Dependabot 默认的 dependencies + javascript 两个标签
+    labels:
+      - "dependencies"
+    # 把小版本和补丁版本的更新合并成一个 PR：生产依赖一个、开发依赖一个。
+    # 大版本更新（可能有不兼容改动）不在分组里，仍然每个依赖单独一个 PR，方便单独检查。
+    groups:
+      production-dependencies:
+        dependency-type: "production"
+        update-types:
+          - "minor"
+          - "patch"
+      development-dependencies:
+        dependency-type: "development"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # GitHub Actions：.github/workflows 里引用的 Action 版本。
+  # 现在还没有工作流文件，Dependabot 找不到要更新的内容，不会开 PR；以后加了 CI 自动生效。
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    labels:
+      - "dependencies"
