@@ -1,9 +1,18 @@
-import { envName } from "../contracts/modules.ts";
-import { AsyncLocalStorage } from "node:async_hooks";
 import type { RequestHandler } from "express";
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { ModuleId, Person } from "../contracts/modules.ts";
 import { HttpError, assert } from "./core.ts";
-export type Identity = { user: Person; users: Person[] };
+import { inTeam, validTeamId } from "./team-context.ts";
+import { brokerRequest } from "./app-broker-client.ts";
+export type Identity = {
+  user: Person;
+  users: Person[];
+  team_id?: string;
+  module_revision?: number;
+  team?: { id: string; code: string; name: string };
+  product_access?: string;
+  applications: { id: string; name: string }[];
+};
 const scope = new AsyncLocalStorage<Identity>();
 export const directory = () => {
   const current = scope.getStore();
@@ -23,38 +32,42 @@ export function checkPeople(ids: string[]) {
   );
   assert(
     ids.every((uid) => known.has(uid)),
-    "只能选择已启用且有本模块权限的成员",
+    "只能选择已启用且有本应用权限的成员",
   );
 }
-export function authenticate(module: ModuleId): RequestHandler {
+export const identityTeam = () => scope.getStore()?.team;
+export const productAccess = () => scope.getStore()?.product_access;
+export const identityApplications = () => scope.getStore()!.applications;
+export function authenticate(
+  module: ModuleId,
+  productEntry?: string,
+): RequestHandler {
   return async (req, res, next) => {
-    const key = process.env["OA_" + envName(module) + "_SERVICE_KEY"];
-    assert(key, "服务认证未配置", 503);
-    let response: Response;
-    try {
-      response = await fetch(
-        (process.env.OA_PLATFORM_URL || "http://127.0.0.1:3002") +
-          "/internal/identity",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-OA-Service": module,
-            "X-OA-Service-Key": key,
-            Cookie: req.headers.cookie || "",
-          },
-          body: "{}",
-          signal: AbortSignal.timeout(4000),
-        },
+    const teamId = req.params.teamId;
+    if (!productEntry) {
+      assert(validTeamId(teamId), "必须指定有效团队", 400);
+      assert(
+        !req.body?.team_id || req.body.team_id === teamId,
+        "正文团队与地址不一致",
+        400,
       );
-    } catch {
-      throw new HttpError(503, "账号服务暂时不可用，请稍后重试");
+      assert(
+        !req.body?.teamId || req.body.teamId === teamId,
+        "正文团队与地址不一致",
+        400,
+      );
     }
-    const result = (await response.json()) as Identity & { error?: string };
-    if (!response.ok)
-      throw new HttpError(response.status, result.error || "身份验证失败");
-    res.locals.user = result.user;
-    res.locals.users = result.users;
-    scope.run(result, () => next());
+    if (process.env.OA_APP_INSTALLATION_ID) {
+      assert(!teamId || teamId === process.env.OA_APP_TEAM_ID, "不能访问其他团队的安装", 403);
+      const response = await brokerRequest("POST", "/identity", Buffer.from(JSON.stringify({token:req.headers["x-oa-app-token"] || ""})), {"Content-Type":"application/json"});
+      const result = JSON.parse(response.body.toString());
+      assert(response.status===200, result.error || "应用身份无效", response.status);
+      assert(result.manifest.runtime.api_key===module && result.product_access===(productEntry || undefined),"应用身份范围不一致",403);
+      res.locals.user=result.user; res.locals.users=result.users;res.locals.moduleRevision=result.module_revision;
+      if(productEntry)scope.run(result,()=>next());
+      else inTeam({teamId:result.team_id,actorId:result.user.id,module,moduleRevision:result.module_revision},()=>scope.run(result,()=>next()));
+      return;
+    }
+    throw new HttpError(503, "应用必须通过已安装的隔离运行环境启动");
   };
 }

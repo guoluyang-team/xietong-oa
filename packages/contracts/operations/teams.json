@@ -1,0 +1,12 @@
+{
+  "contract_version": 1,
+  "scope": "system",
+  "id": "teams",
+  "name": "团队概览",
+  "description": "只读查看团队资料、成员规模与应用安装情况",
+  "capability": "operations:teams",
+  "role_label": "团队观察员",
+  "icon": "Building2",
+  "color": "#7c3aed",
+  "order": 30
+}

@@ -1,0 +1,35 @@
+{
+  "name": "项目管理",
+  "description": "项目、任务、资料与团队协作",
+  "path": "/project/",
+  "color": "#2563eb",
+  "roles": {
+    "admin": "项目管理员",
+    "manager": "项目管理者",
+    "member": "项目成员"
+  },
+  "id": "project",
+  "contract_version": 3,
+  "order": 1,
+  "icon": "FolderKanban",
+  "service_port": 3003,
+  "web_port": 5174,
+  "default_role": "member",
+  "role_help": {
+    "admin": "管理团队全部项目及模板",
+    "manager": "管理本团队全部项目（含受限目录），不能管理模板",
+    "member": "创建项目、管理本人负责的项目，参与已加入项目与任务"
+  },
+  "departure": [
+    {
+      "path": "tasks?filter=mine",
+      "label": "项目任务",
+      "note": "核对执行和验收任务，完成或移交。"
+    }
+  ],
+  "product_entries": [],
+  "capabilities": [
+    "directory",
+    "files"
+  ]
+}

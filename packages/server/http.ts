@@ -1,13 +1,16 @@
+import cookieParser from "cookie-parser";
+import cors from "cors";
 import "dotenv/config";
 import express, { type ErrorRequestHandler, type Express } from "express";
-import cors from "cors";
-import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import multer from "multer";
 import { ZodError } from "zod";
 import { HttpError } from "./core.ts";
+import { requestTelemetry } from "./telemetry.ts";
 export function createHttpApp() {
   const app = express();
+  app.locals.telemetry = requestTelemetry();
+  app.use(app.locals.telemetry.middleware);
   app.disable("x-powered-by");
   const origins = [process.env.APP_ORIGIN || "http://localhost:5173"];
   app.use(

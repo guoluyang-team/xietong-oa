@@ -1,46 +1,76 @@
-export const modules = {
-  project: {
-    name: "项目管理",
-    description: "项目、任务、资料与团队协作",
-    path: "/project/",
-    color: "#2563eb",
-    roles: { admin: "项目管理员", manager: "项目管理者", member: "项目成员" },
-  },
-  library: {
-    name: "资料中心",
-    description: "公共资料、文件版本与访问权限",
-    path: "/library/",
-    color: "#0891b2",
-    roles: { admin: "资料管理员", member: "资料使用者" },
-  },
-  notices: {
-    name: "通知公告",
-    description: "公司公告、通知发布与阅读记录",
-    path: "/notices/",
-    color: "#d97706",
-    roles: { admin: "公告管理员", publisher: "公告发布人", member: "公告读者" },
-  },
-  finance: {
-    name: "智慧财务",
-    description: "费用报销、审核与记账台账",
-    path: "/finance/",
-    color: "#059669",
-    roles: {
-      admin: "审核与管理人员",
-      accountant: "财务人员（报销与记账）",
-      member: "报销申请人",
-    },
-  },
-  "task-center": {
-    name: "任务中心",
-    description: "日常任务、工作分配与验收",
-    path: "/task-center/",
-    color: "#7c3aed",
-    roles: { admin: "任务管理员", member: "任务成员" },
-  },
-} as const;
-export type ModuleId = keyof typeof modules;
-export const moduleIds = Object.keys(modules) as ModuleId[];
+/** Public metadata contract. Module identity and roles are data, never a platform enum. */
+export type ModuleId = string;
+export type ProductEntry = {
+  id: string;
+  name: string;
+  description: string;
+  role: string;
+  role_label: string;
+};
+export type ProductCapability = {
+  id: string;
+  name: string;
+  description: string;
+  path: string;
+  scope?: "system";
+  runtime?: "platform" | "extension";
+  module?: string;
+  role_label?: string;
+  icon?: string;
+  color?: string;
+};
+export type OperationsManifest = {
+  contract_version: 1;
+  scope: "system";
+  id: string;
+  name: string;
+  description: string;
+  capability: string;
+  role_label: string;
+  icon: string;
+  color: string;
+  order: number;
+};
+export const productEntryPath = (module: string, entry: string) =>
+  `/extensions/${module}/${entry}/`;
+export const productCapabilityId = (module: string, entry: string) =>
+  `${module}:${entry}`;
+export type ModuleManifest = {
+  contract_version: 3;
+  id: string;
+  name: string;
+  description: string;
+  path: string;
+  color: string;
+  icon: string;
+  order: number;
+  service_port: number;
+  web_port: number;
+  default_role: string;
+  roles: Record<string, string>;
+  role_help: Record<string, string>;
+  product_entries: ProductEntry[];
+  capabilities: ("directory" | "files" | "app-directory")[];
+  departure: { path: string; label: string; note: string }[];
+};
+export const teamModule = {
+  id: "team",
+  name: "团队管理",
+  description: "团队资料、成员邀请与岗位授权",
+  path: "/team/",
+  color: "#475569",
+  icon: "Users",
+  roles: { owner: "团队所有者", admin: "团队管理员", member: "团队成员" },
+};
+export const marketplaceModule = {
+  id: "marketplace",
+  name: "应用市场",
+  description: "发现、安装和管理团队需要的应用",
+  path: "/marketplace/",
+  color: "#2563eb",
+  icon: "Store",
+  roles: { owner: "团队所有者", admin: "团队管理员", member: "团队成员" },
+};
 export type Person = {
   id: string;
   name: string;
@@ -49,9 +79,7 @@ export type Person = {
   color: string;
   active: number;
   role: string;
-  platform_role?: string;
 };
 
-export const serviceIds = ["platform", ...moduleIds];
 export const envName = (name: string) =>
   name.toUpperCase().replaceAll("-", "_");

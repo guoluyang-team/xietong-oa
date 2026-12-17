@@ -1,11 +1,30 @@
+import { currentTeamId } from "./team-navigation";
+import { uploadRequest } from "./upload";
+export { currentTeamId, teamHome } from "./team-navigation";
 export const API_BASE = (import.meta.env.VITE_API_BASE || "").replace(
   /\/$/,
   "",
 );
 export const href = (module = "platform", tail = "") =>
-  (module === "platform" ? "/" : "/" + module + "/") + tail;
+  (currentTeamId ? `/t/${currentTeamId}/` : "/") +
+  (module === "platform" ? "" : module + "/") +
+  tail;
+const apiScopes = new Map<string, (path: string) => string>();
+/** A module may bind its own product entry requests before rendering. */
+export function configureApiScope(
+  module: string,
+  resolve: (path: string) => string,
+) {
+  apiScopes.set(module, resolve);
+}
 export const url = (module: string, path: string) =>
-  API_BASE + "/api/" + module + "/v1" + path;
+  API_BASE +
+  "/api/" +
+  module +
+  "/v1" +
+  (apiScopes.get(module)?.(path) ??
+    (module === "platform" ? "" : `/teams/${currentTeamId || "missing"}`)) +
+  path;
 const sessionChangeKey = "oa-session-change";
 export function onSessionChange(refresh: () => void) {
   const changed = (event: StorageEvent) => {
@@ -19,6 +38,8 @@ export async function api<T = any>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
+  if (options.body instanceof FormData)
+    return uploadRequest<T>(url(module, path), options);
   const response = await fetch(url(module, path), {
     ...options,
     credentials: "include",
@@ -75,3 +96,10 @@ export const amount = (v: string | number) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+
+export async function platformBootstrap() {
+  const global = await api("platform", "/bootstrap");
+  if (!currentTeamId) return global;
+  const scoped = await api("platform", `/teams/${currentTeamId}/bootstrap`);
+  return { ...global, ...scoped };
+}

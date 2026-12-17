@@ -1,0 +1,29 @@
+{
+  "name": "通知公告",
+  "description": "团队公告、通知发布与阅读记录",
+  "path": "/notices/",
+  "color": "#d97706",
+  "roles": {
+    "admin": "公告管理员",
+    "publisher": "公告发布人",
+    "member": "公告读者"
+  },
+  "id": "notices",
+  "contract_version": 3,
+  "order": 3,
+  "icon": "Bell",
+  "service_port": 3005,
+  "web_port": 5176,
+  "default_role": "member",
+  "role_help": {
+    "admin": "管理公告与发布",
+    "publisher": "发布并管理自己的公告",
+    "member": "阅读面向自己的公告"
+  },
+  "departure": [],
+  "product_entries": [],
+  "capabilities": [
+    "directory",
+    "files"
+  ]
+}

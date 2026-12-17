@@ -1,0 +1,27 @@
+{
+  "name": "资料中心",
+  "description": "公共资料、文件版本与访问权限",
+  "path": "/library/",
+  "color": "#0891b2",
+  "roles": {
+    "admin": "资料管理员",
+    "member": "资料使用者"
+  },
+  "id": "library",
+  "contract_version": 3,
+  "order": 2,
+  "icon": "Library",
+  "service_port": 3004,
+  "web_port": 5175,
+  "default_role": "member",
+  "role_help": {
+    "admin": "管理目录和资料授权",
+    "member": "查阅或维护已授权的资料"
+  },
+  "departure": [],
+  "product_entries": [],
+  "capabilities": [
+    "directory",
+    "files"
+  ]
+}

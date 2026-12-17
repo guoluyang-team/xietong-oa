@@ -1,12 +1,8 @@
-import path from "node:path";
-import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { promisify } from "node:util";
-import { execFile } from "node:child_process";
-import multer from "multer";
 import type { Response } from "express";
-import { putObject, getObject } from "./storage.ts";
-const execFileAsync = promisify(execFile);
+import multer from "multer";
+import path from "node:path";
+import { getObject, putObject } from "./storage.ts";
+import { brokerRequest } from "./app-broker-client.ts";
 export const safeName = (name: string) => {
   const value = path
     .basename(name.replaceAll("\\", "/"))
@@ -32,44 +28,12 @@ export const contentType = (name: string) =>
     ".pptx":
       "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   })[path.extname(name).toLowerCase()] || "application/octet-stream";
-export async function makePreview(key: string, name: string, buffer: Buffer) {
-  if (
-    !process.env.LIBREOFFICE_BIN ||
-    ![".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx"].includes(
-      path.extname(name).toLowerCase(),
-    )
-  )
-    return null;
-  const dir = await mkdtemp(path.join(tmpdir(), "projectflow-preview-"));
-  try {
-    const input = path.join(dir, "input" + path.extname(name).toLowerCase());
-    await writeFile(input, buffer);
-    await execFileAsync(
-      process.env.LIBREOFFICE_BIN,
-      [
-        "-env:UserInstallation=file://" + dir + "/profile",
-        "--headless",
-        "--convert-to",
-        "pdf",
-        "--outdir",
-        dir,
-        input,
-      ],
-      { timeout: 60000, maxBuffer: 1024 * 1024 },
-    );
-    const result = await readFile(path.join(dir, "input.pdf"));
-    const previewKey = key + ".preview.pdf";
-    await putObject(previewKey, result, "application/pdf");
-    return previewKey;
-  } catch (error) {
-    console.error(
-      "Office preview conversion failed:",
-      (error as Error).message,
-    );
-    return null;
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+export async function makePreview(key:string,name:string,buffer:Buffer) {
+  const extension=path.extname(name).toLowerCase();
+  if(![".doc",".docx",".xls",".xlsx",".ppt",".pptx"].includes(extension))return null;
+  const response=await brokerRequest("POST","/preview?extension="+encodeURIComponent(extension),buffer,{"Content-Type":"application/octet-stream"});
+  if(response.status!==200){console.error("Office 预览暂不可用");return null;}
+  const previewKey=key+".preview.pdf";await putObject(previewKey,response.body,"application/pdf");return previewKey;
 }
 
 export const upload = multer({

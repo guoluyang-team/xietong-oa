@@ -1,0 +1,12 @@
+{
+  "contract_version": 1,
+  "scope": "system",
+  "id": "monitor",
+  "name": "运行监控",
+  "description": "服务与依赖状态、响应趋势和异常记录",
+  "capability": "operations:monitor",
+  "role_label": "监控人员",
+  "icon": "Activity",
+  "color": "#059669",
+  "order": 10
+}

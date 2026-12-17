@@ -1,0 +1,40 @@
+{
+  "name": "智慧财务",
+  "description": "垫付报销、对公支付与支出台账",
+  "path": "/finance/",
+  "color": "#059669",
+  "roles": {
+    "admin": "审核与管理人员",
+    "accountant": "财务人员",
+    "member": "申请人"
+  },
+  "id": "finance",
+  "contract_version": 3,
+  "order": 4,
+  "icon": "Wallet",
+  "service_port": 3006,
+  "web_port": 5177,
+  "default_role": "member",
+  "role_help": {
+    "admin": "可提交本人申请，审核报销并查看非草稿单据，允许审核本人报销。",
+    "accountant": "可提交本人申请，办理报销、付款与冲账，也可办理本人单据。",
+    "member": "提交和管理本人报销、付款申请，补充材料并确认报销到账。"
+  },
+  "departure": [
+    {
+      "path": "?view=expenses&scope=mine",
+      "label": "我的报销",
+      "note": "完成补件、到账确认和归档。"
+    },
+    {
+      "path": "?view=payments&scope=mine",
+      "label": "我的对公支付",
+      "note": "完成补件和发票补交，跟进冲账。"
+    }
+  ],
+  "product_entries": [],
+  "capabilities": [
+    "directory",
+    "files"
+  ]
+}
