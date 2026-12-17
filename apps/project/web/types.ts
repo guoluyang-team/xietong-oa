@@ -6,7 +6,6 @@ export interface User extends Row {
   title: string;
   color: string;
   active: number;
-  notify_enabled: number;
 }
 export interface Project extends Row {
   name: string;
@@ -43,7 +42,7 @@ export interface Task extends Row {
   created_at: string;
 }
 export interface FileRecord extends Row {
-  project_id: string | null;
+  project_id: string;
   folder_id: string;
   task_id: string | null;
   name: string;
@@ -78,7 +77,6 @@ export interface Workspace {
   checklist: Row[];
   collaborators: { task_id: string; user_id: string }[];
   templates: ProjectTemplate[];
-  config: { storage: string; officePreview: boolean; demo: boolean };
 }
 export interface TemplateStatus {
   id: string;

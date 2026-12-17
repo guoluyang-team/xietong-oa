@@ -28,7 +28,6 @@
     "scripts/dev.ts",
     "tests/oa*.test.ts",
     "tests/timeline.test.ts",
-    "vite.config.ts",
-    "capacitor.config.ts"
+    "vite.config.ts"
   ]
 }

@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS folders (
  FOREIGN KEY (project_id) REFERENCES projects(id)
 );
 CREATE TABLE IF NOT EXISTS folder_members (
- folder_id CHAR(36) NOT NULL, user_id CHAR(36) NOT NULL, can_write BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (folder_id,user_id),
+ folder_id CHAR(36) NOT NULL, user_id CHAR(36) NOT NULL, PRIMARY KEY (folder_id,user_id),
  FOREIGN KEY (folder_id) REFERENCES folders(id)
 );
 CREATE TABLE IF NOT EXISTS files (

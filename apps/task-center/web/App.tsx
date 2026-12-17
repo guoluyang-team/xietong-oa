@@ -55,19 +55,14 @@ const priorities: Record<string, string> = {
   urgent: "紧急",
 };
 const openStates = ["todo", "doing", "review"];
-const query = () =>
-  new URLSearchParams(
-    location.hash.includes("?") ? location.hash.split("?")[1] : location.search,
-  );
+const query = () => new URLSearchParams(location.search);
 function replaceQuery(changes: Record<string, string | undefined>) {
   const params = query(),
     url = new URL(location.href);
   for (const [key, value] of Object.entries(changes))
     if (value) params.set(key, value);
     else params.delete(key);
-  if (url.hash.startsWith("#"))
-    url.hash = "/" + (params.size ? "?" + params : "");
-  else url.search = params.toString();
+  url.search = params.toString();
   history.replaceState(null, "", url);
 }
 const overdue = (t: any) =>
@@ -92,9 +87,18 @@ export default function App() {
     [dueTo, setDueTo] = useState(""),
     [onlyLate, setOnlyLate] = useState(false),
     [onlyTransfer, setOnlyTransfer] = useState(false),
-    [filtersOpen, setFiltersOpen] = useState(false),
     [edit, setEdit] = useState<any>(undefined),
     [selected, setSelected] = useState(query().get("id") || "");
+  const previousIdentity = useRef<string | null>(null);
+  useEffect(() => {
+    const identity = data ? `${data.user.id}:${data.user.role}` : null;
+    setEdit(undefined);
+    if (previousIdentity.current && previousIdentity.current !== identity) {
+      setSelected("");
+      replaceQuery({ id: undefined });
+    }
+    previousIdentity.current = identity;
+  }, [data?.user.id, data?.user.role]);
   const person = (id: string) =>
     data?.users.find((u: any) => u.id === id) || { name: "成员" };
   const open = (id: string) => {
@@ -125,7 +129,9 @@ export default function App() {
     setDueFrom("");
     setDueTo("");
   };
-  useEffect(() => { if (data && data.user.role !== "admin" && view === "all") choose("owned"); }, [data?.user.role, view]);
+  useEffect(() => {
+    if (data && data.user.role !== "admin" && view === "all") choose("owned");
+  }, [data?.user.role, view]);
   const tasks = (data?.tasks || [])
     .filter((t: any) => {
       if (view === "owned" && t.owner_id !== data.user.id) return false;
@@ -241,10 +247,19 @@ export default function App() {
         )}
       </div>
       <div className="tc-viewbar">
-        <SectionNav label="任务工作导航" value={view} onChange={choose} items={[
-          { id: "owned", label: "我负责的" }, { id: "review", label: "待我验收" }, { id: "created", label: "我创建的" },
-          ...(data?.user.role === "admin" ? [{ id: "all", label: "全部任务" }] : []),
-        ]} />
+        <SectionNav
+          label="任务工作导航"
+          value={view}
+          onChange={choose}
+          items={[
+            { id: "owned", label: "我负责的" },
+            { id: "review", label: "待我验收" },
+            { id: "created", label: "我创建的" },
+            ...(data?.user.role === "admin"
+              ? [{ id: "all", label: "全部任务" }]
+              : []),
+          ]}
+        />
         <div className="tc-switch" aria-label="任务视图">
           <button
             aria-pressed={mode === "list"}
@@ -284,27 +299,7 @@ export default function App() {
           <option value="history">历史任务</option>
           <option value="all">全部状态范围</option>
         </select>
-        <button
-          className="tc-filter-toggle"
-          aria-expanded={filtersOpen}
-          aria-controls="task-filter-fields"
-          onClick={() => setFiltersOpen(!filtersOpen)}
-        >
-          {filtersOpen ? "收起筛选" : "更多筛选"}
-          {[
-            status,
-            owner,
-            priority,
-            dueFrom,
-            dueTo,
-            onlyLate,
-            onlyTransfer,
-          ].filter(Boolean).length > 0 && " · 已筛选"}
-        </button>
-        <div
-          id="task-filter-fields"
-          className={"tc-filter-fields" + (filtersOpen ? " expanded" : "")}
-        >
+        <div id="task-filter-fields" className="tc-filter-fields">
           <select
             aria-label="任务状态"
             value={status}
@@ -396,15 +391,6 @@ export default function App() {
       </div>
       <div className="tc-result-heading">
         <strong>{tasks.length} 项任务</strong>
-        <span className="oa-muted">
-          {scope === "execution"
-            ? "未开始与进行中"
-            : scope === "history"
-              ? "已完成与已取消"
-              : scope === "active"
-                ? "未开始、进行中与待验收"
-                : "当前筛选结果"}
-        </span>
       </div>
       {mode === "list" ? (
         <div className="oa-panel oa-table-wrap tc-list-panel">
@@ -537,7 +523,12 @@ export default function App() {
         />
       )}
       {selected && data && !state.error && (
-        <Detail key={selected} id={selected} state={state} close={close} />
+        <Detail
+          key={`${data.user.id}:${data.user.role}:${selected}`}
+          id={selected}
+          state={state}
+          close={close}
+        />
       )}
     </ModuleFrame>
   );
@@ -706,7 +697,16 @@ function Detail({
         setError("");
       }
     } catch (e) {
-      if (seq === sequence.current) setError((e as Error).message);
+      if (seq === sequence.current) {
+        setError((e as Error).message);
+        if ([401, 403, 404].includes((e as any).status)) {
+          setTask(null);
+          setEdit(false);
+          setAction("");
+          setPreview(null);
+          setComment("");
+        }
+      }
     }
   };
   useEffect(() => {
@@ -714,8 +714,11 @@ function Detail({
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") void load();
     }, 30000);
+    const reload = () => void load();
+    window.addEventListener("focus", reload);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("focus", reload);
       ++sequence.current;
     };
   }, [id]);

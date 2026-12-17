@@ -13,7 +13,6 @@ import { bytes, fileURL, dateLabel } from "../api";
 import { Modal, Button, Badge, Avatar, Empty } from "./ui";
 import { Comments } from "./Comments";
 import { DownloadLink } from "./DownloadLink";
-import { isNative } from "../native";
 const PdfPreview = lazy(() => import("./PdfPreview"));
 export function FileDetail({
   id,
@@ -206,25 +205,17 @@ function FilePreview({
   name: string;
   image: boolean;
 }) {
-  const [source, setSource] = useState(image && !isNative ? url : "");
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (image && !isNative) return;
+    if (image) return;
     let active = true;
-    let objectUrl = "";
     const controller = new AbortController();
     void fetch(url, { credentials: "include", signal: controller.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error("预览加载失败");
-        if (image) {
-          objectUrl = URL.createObjectURL(await r.blob());
-          if (active) setSource(objectUrl);
-          else URL.revokeObjectURL(objectUrl);
-        } else {
-          const content = await r.text();
-          if (active) setText(content);
-        }
+        const content = await r.text();
+        if (active) setText(content);
       })
       .catch((e) => {
         if (active) setError(e.message);
@@ -232,16 +223,10 @@ function FilePreview({
     return () => {
       active = false;
       controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [url, image]);
   if (error) return <Empty title={error} description="可以下载原文件查看。" />;
-  if (image)
-    return source ? (
-      <img src={source} alt={name} />
-    ) : (
-      <p className="muted">正在加载预览…</p>
-    );
+  if (image) return <img src={url} alt={name} />;
   if (text === null) return <p className="muted">正在加载预览…</p>;
   return (
     <pre className="text-file-preview" aria-label={name + "预览"}>

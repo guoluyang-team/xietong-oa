@@ -1,5 +1,5 @@
 import { AppShell, PageHeading } from "../../../packages/web/AppShell";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   ArrowUpRight,
   FolderKanban,
@@ -20,10 +20,8 @@ import {
   api,
   mutate,
   href,
-  native,
-  configureServer,
-  API_BASE,
   dateLabel,
+  onSessionChange,
 } from "../../../packages/web/api";
 import {
   Button,
@@ -39,7 +37,6 @@ import {
   moduleIds,
   type ModuleId,
 } from "../../../packages/contracts/modules";
-import { LocalNotifications } from "@capacitor/local-notifications";
 import "../../../packages/web/styles.css";
 const icons = {
   project: FolderKanban,
@@ -53,26 +50,36 @@ export default function App() {
     [error, setError] = useState<any>(null),
     [loading, setLoading] = useState(true),
     [toast, setToast] = useState("");
-  const page =
-    new URLSearchParams(
-      native ? location.hash.split("?")[1] : location.search,
-    ).get("page") || "home";
+  const page = new URLSearchParams(location.search).get("page") || "home";
+  const refreshSequence = useRef(0);
   const refresh = useCallback(async () => {
+    const sequence = ++refreshSequence.current;
     try {
-      setData(await api("platform", "/bootstrap"));
+      const next = await api("platform", "/bootstrap");
+      if (sequence !== refreshSequence.current) return;
+      setData(next);
       setError(null);
     } catch (e) {
+      if (sequence !== refreshSequence.current) return;
       setError(e);
+      if ([401, 403].includes((e as any).status)) setData(null);
     } finally {
-      setLoading(false);
+      if (sequence === refreshSequence.current) setLoading(false);
     }
   }, []);
   useEffect(() => {
     void refresh();
     const focus = () => void refresh();
-    const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 30000);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 30000);
     window.addEventListener("focus", focus);
-    return () => { clearInterval(timer); window.removeEventListener("focus", focus); };
+    const stopWatchingSession = onSessionChange(focus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", focus);
+      stopWatchingSession();
+    };
   }, [refresh]);
   useEffect(() => {
     if (!toast) return;
@@ -82,10 +89,6 @@ export default function App() {
   async function logout() {
     try {
       await mutate("platform", "/auth/logout");
-      if (native) {
-        const p = await LocalNotifications.getPending();
-        if (p.notifications.length) await LocalNotifications.cancel(p);
-      }
       setData(null);
       location.href = href();
     } catch (e) {
@@ -102,7 +105,13 @@ export default function App() {
     );
   return (
     <AppShell user={data.user} platform={data} notice={toast}>
-      {page === "users" && data.user.role === "admin" ? <AdminUsers toast={setToast} /> : page === "profile" ? <Profile user={data.user} refresh={refresh} toast={setToast} /> : <Home data={data} />}
+      {page === "users" && data.user.role === "admin" ? (
+        <AdminUsers toast={setToast} />
+      ) : page === "profile" ? (
+        <Profile user={data.user} refresh={refresh} toast={setToast} />
+      ) : (
+        <Home key={data.user.id} data={data} />
+      )}
     </AppShell>
   );
 }
@@ -137,7 +146,6 @@ function Login({
           <Form
             submit="登录"
             onSubmit={async (f) => {
-              if (native) configureServer(String(f.get("server")));
               await mutate("platform", "/auth/login", {
                 email: f.get("email"),
                 password: f.get("password"),
@@ -145,17 +153,6 @@ function Login({
               await onLogin();
             }}
           >
-            {native && (
-              <Field label="系统服务器地址">
-                <input
-                  name="server"
-                  defaultValue={API_BASE}
-                  type="url"
-                  placeholder="https://work.example.com"
-                  required
-                />
-              </Field>
-            )}
             <Field label="工作邮箱">
               <input
                 name="email"
@@ -189,7 +186,9 @@ function Home({ data }: { data: any }) {
   const [notices, setNotices] = useState<any[]>([]),
     [noticeError, setNoticeError] = useState(""),
     [taskCounts, setTaskCounts] = useState<any>(null),
-    [taskError, setTaskError] = useState("");
+    [taskError, setTaskError] = useState(""),
+    [financeCounts, setFinanceCounts] = useState<any>(null),
+    [financeError, setFinanceError] = useState("");
   const hasNotices = data.modules.some((m: any) => m.id === "notices");
   useEffect(() => {
     if (hasNotices)
@@ -225,6 +224,30 @@ function Home({ data }: { data: any }) {
       clearInterval(timer);
     };
   }, [hasTaskCenter]);
+  const financeRole = data.modules.find((m: any) => m.id === "finance")?.role;
+  useEffect(() => {
+    if (!financeRole) return;
+    let active = true;
+    const refresh = () =>
+      void api("finance", "/summary", { signal: AbortSignal.timeout(4000) })
+        .then((d) => {
+          if (active) {
+            setFinanceCounts(d);
+            setFinanceError("");
+          }
+        })
+        .catch(() => {
+          if (active) setFinanceError("智慧财务暂时不可用");
+        });
+    refresh();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [financeRole]);
   const now = new Date(),
     date = now.toLocaleDateString("zh-CN", {
       month: "long",
@@ -297,6 +320,61 @@ function Home({ data }: { data: any }) {
               >
                 待验收 <Badge tone="amber">{taskCounts.review}</Badge>
               </a>
+            </div>
+          ) : (
+            <span className="oa-muted">正在加载…</span>
+          )}
+        </section>
+      )}
+      {financeRole && (
+        <section className="oa-task-summary oa-panel">
+          <div className="oa-inline">
+            <Wallet size={19} />
+            <strong>我的报销待办</strong>
+          </div>
+          {financeError ? (
+            <span className="oa-muted">{financeError}</span>
+          ) : financeCounts ? (
+            <div className="oa-actions">
+              {financeRole === "member" && (
+                <>
+                  <a
+                    className="oa-text-link"
+                    href={href("finance", "?view=expenses&status=draft")}
+                  >
+                    草稿 <Badge>{financeCounts.draft}</Badge>
+                  </a>
+                  <a
+                    className="oa-text-link"
+                    href={href("finance", "?view=expenses&status=supplement")}
+                  >
+                    待补充材料 <Badge>{financeCounts.supplement}</Badge>
+                  </a>
+                  <a
+                    className="oa-text-link"
+                    href={href("finance", "?view=expenses&status=posted")}
+                  >
+                    待确认到账{" "}
+                    <Badge tone="amber">{financeCounts.confirmation}</Badge>
+                  </a>
+                </>
+              )}
+              {financeRole === "admin" && (
+                <a
+                  className="oa-text-link"
+                  href={href("finance", "?view=expenses&status=submitted")}
+                >
+                  待审核 <Badge>{financeCounts.review}</Badge>
+                </a>
+              )}
+              {financeRole === "accountant" && (
+                <a
+                  className="oa-text-link"
+                  href={href("finance", "?view=expenses&status=approved")}
+                >
+                  待财务报销 <Badge>{financeCounts.posting}</Badge>
+                </a>
+              )}
             </div>
           ) : (
             <span className="oa-muted">正在加载…</span>
@@ -417,24 +495,9 @@ function Profile({
                   {
                     name: f.get("name"),
                     title: f.get("title"),
-                    notify_enabled: native
-                      ? !!f.get("notify_enabled")
-                      : !!user.notify_enabled,
                   },
                   "PATCH",
                 );
-                if (native) {
-                  if (f.get("notify_enabled")) {
-                    const permission =
-                      await LocalNotifications.requestPermissions();
-                    if (permission.display !== "granted")
-                      toast("资料已保存，请在系统设置中允许通知");
-                  } else {
-                    const pending = await LocalNotifications.getPending();
-                    if (pending.notifications.length)
-                      await LocalNotifications.cancel(pending);
-                  }
-                }
                 await refresh();
                 toast("个人资料已更新");
               }}
@@ -453,18 +516,6 @@ function Profile({
               <Field label="工作邮箱">
                 <input value={user.email} disabled />
               </Field>
-              <>
-                {native && (
-                  <label className="oa-check">
-                    <input
-                      type="checkbox"
-                      name="notify_enabled"
-                      defaultChecked={!!user.notify_enabled}
-                    />
-                    手机任务到期提醒
-                  </label>
-                )}
-              </>
             </Form>
           </div>
         </section>

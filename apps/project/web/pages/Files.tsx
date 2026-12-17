@@ -201,7 +201,7 @@ export default function Files({ projectId }: { projectId: string }) {
                   <tr>
                     <th>文件名称</th>
                     <th>版本</th>
-                    <th className="hide-mobile">上传人</th>
+                    <th>上传人</th>
                     <th className="hide-tablet">更新时间</th>
                     <th>操作</th>
                   </tr>
@@ -241,7 +241,7 @@ export default function Files({ projectId }: { projectId: string }) {
                             V{v?.version || 1}
                           </span>
                         </td>
-                        <td className="hide-mobile">
+                        <td>
                           <div className="person">
                             <Avatar
                               user={data.users.find(

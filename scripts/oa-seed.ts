@@ -4,7 +4,17 @@ import bcrypt from "bcryptjs";
 import { createDatabase } from "../packages/server/db.ts";
 import { id, localDay } from "../packages/server/core.ts";
 import { putObject } from "../packages/server/storage.ts";
-export async function seed() {
+import { libraryDocuments, noticeExamples } from "./oa-demo-content.ts";
+
+function dayOffset(days: number) {
+  const date = new Date(localDay() + "T00:00:00Z");
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+export async function seed(
+  targets = ["project", "library", "notices", "finance", "task-center"],
+) {
+  const selected = new Set(targets);
   if (process.env.NODE_ENV === "production")
     throw new Error("生产环境禁止加载示例数据");
   const password = process.env.DEMO_PASSWORD;
@@ -64,7 +74,7 @@ export async function seed() {
               : module === "project" && i === 1
                 ? "manager"
                 : module === "finance" && i === 1
-                  ? "reviewer"
+                  ? "admin"
                   : module === "finance" && i === 3
                     ? "accountant"
                     : module === "notices" && i === 4
@@ -82,16 +92,11 @@ export async function seed() {
       reviewer = users.find((u) => u.email === "member1@projectflow.local"),
       engineer = users.find((u) => u.email === "member2@projectflow.local"),
       accountant = users.find((u) => u.email === "member3@projectflow.local");
-    if (!(await dbs["task-center"].one("SELECT id FROM tasks LIMIT 1")))
-      for (const u of users.filter((u) =>
-        /^(admin|member[1-5])@projectflow\.local$/.test(u.email),
-      ))
-        await platform.run(
-          "INSERT IGNORE INTO module_grants(user_id,module_id,role) VALUES(?,'task-center',?)",
-          [u.id, u.role === "admin" ? "admin" : "member"],
-        );
     const project = dbs.project;
-    if (!(await project.one("SELECT id FROM project_templates LIMIT 1"))) {
+    if (
+      selected.has("project") &&
+      !(await project.one("SELECT id FROM project_templates LIMIT 1"))
+    ) {
       const { seedTemplates } =
         await import("../apps/project/server/demo-templates.ts");
       await seedTemplates({ ...admin, role: "admin" });
@@ -105,10 +110,10 @@ export async function seed() {
             [v.id, v.name === "投标项目" ? 0 : 1],
           );
         await project.run(
-          "INSERT INTO projects(id,code,name,template_version_id,status_id,description,organization,owner_id,start_date,due_date) VALUES(?,?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO projects(id,code,name,template_version_id,status_id,description,organization,owner_id,start_date,due_date,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
           [
             pid,
-            "PX-2026-" + String(i + 1).padStart(3, "0"),
+            `PX-${localDay().slice(0, 4)}-${String(i + 1).padStart(3, "0")}`,
             (
               {
                 内部研发项目: "智能传感器研发",
@@ -122,8 +127,9 @@ export async function seed() {
             "明确任务分工，按计划推进项目。",
             "科技研发中心",
             admin.id,
-            "2026-09-01",
-            "2026-12-31",
+            dayOffset(-24),
+            dayOffset(36),
+            dayOffset(-25) + " 09:00:00",
           ],
         );
         for (const u of users)
@@ -138,7 +144,7 @@ export async function seed() {
         for (const [j, t] of tasks.entries()) {
           const tid = id();
           await project.run(
-            "INSERT INTO tasks(id,project_id,title,description,owner_id,reviewer_id,status,priority,start_date,due_date,created_by,completed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO tasks(id,project_id,title,description,owner_id,reviewer_id,status,priority,start_date,due_date,created_by,completed_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [
               tid,
               pid,
@@ -148,10 +154,11 @@ export async function seed() {
               reviewer.id,
               ["done", "done", "doing", "review", "todo"][j],
               t.priority,
-              "2026-09-" + String(1 + j * 3).padStart(2, "0"),
-              "2026-11-" + String(1 + j * 3).padStart(2, "0"),
+              dayOffset(-24 + j * 6),
+              dayOffset(-10 + j * 10),
               admin.id,
-              j < 2 ? "2026-10-01 10:00:00" : null,
+              j < 2 ? dayOffset(-12 + j * 6) + " 16:00:00" : null,
+              dayOffset(-24) + " 09:00:00",
             ],
           );
           for (let k = 0; k < 3; k++)
@@ -181,89 +188,57 @@ export async function seed() {
             "本周请大家更新任务进展，相关材料统一上传至项目资料。",
           ],
         );
-      }
-    }
-
-    for (const p of await project.rows(
-      "SELECT * FROM projects WHERE code LIKE 'PX-2026-%'",
-    )) {
-      if (
-        await project.one("SELECT id FROM files WHERE project_id=? LIMIT 1", [
-          p.id,
-        ])
-      )
-        continue;
-      const folder = await project.one(
-        "SELECT id FROM folders WHERE project_id=? ORDER BY position LIMIT 1",
-        [p.id],
-      );
-      if (!folder) continue;
-      for (const name of ["实施方案.md", "工作进度清单.txt"]) {
-        const fid = id(),
-          vid = id(),
-          key = `projects/${p.id}/${fid}/${vid}/${name}`,
-          body = Buffer.from(
-            `# ${name.split(".")[0]}\n\n项目：${p.name}\n\n目标：明确实施范围、任务分工与验收要求。\n\n1. 确认需求与技术方案。\n2. 按计划实施并整理过程资料。\n3. 完成检查后提交验收。\n`,
+        const projectName = (
+          await project.one("SELECT name FROM projects WHERE id=?", [pid])
+        ).name;
+        for (const name of ["实施方案.md", "工作进度清单.txt"]) {
+          const fileId = id(),
+            vid = id(),
+            key = `projects/${pid}/${fileId}/${vid}/${name}`,
+            body = Buffer.from(
+              `# ${name.split(".")[0]}\n\n项目：${projectName}\n\n目标：明确实施范围、任务分工与验收要求。\n\n1. 确认需求与技术方案。\n2. 按计划实施并整理过程资料。\n3. 完成检查后提交验收。\n`,
+            );
+          await putObject(key, body, "text/plain");
+          await project.run(
+            "INSERT INTO files(id,project_id,folder_id,name,created_by) VALUES(?,?,?,?,?)",
+            [fileId, pid, fid, name, admin.id],
           );
-        await putObject(key, body, "text/plain");
+          await project.run(
+            "INSERT INTO file_versions(id,file_id,version,object_key,mime_type,size,uploaded_by) VALUES(?,?,1,?,?,?,?)",
+            [vid, fileId, key, "text/plain", body.length, admin.id],
+          );
+        }
+
         await project.run(
-          "INSERT INTO files(id,project_id,folder_id,name,created_by) VALUES(?,?,?,?,?)",
-          [fid, p.id, folder.id, name, admin.id],
-        );
-        await project.run(
-          "INSERT INTO file_versions(id,file_id,version,object_key,mime_type,size,uploaded_by) VALUES(?,?,1,?,?,?,?)",
-          [vid, fid, key, "text/plain", body.length, admin.id],
+          "INSERT INTO activities(id,project_id,actor_id,action,detail,entity_id,created_at) VALUES(?,?,?,'创建项目',?,?,?)",
+          [id(), pid, admin.id, projectName, pid, dayOffset(-25) + " 09:00:00"],
         );
       }
-    }
-    for (const p of await project.rows(
-      "SELECT id,name FROM projects WHERE code LIKE 'PX-2026-%'",
-    )) {
-      if (
-        !(await project.one(
-          "SELECT id FROM activities WHERE project_id=? LIMIT 1",
-          [p.id],
-        ))
-      )
-        await project.run(
-          "INSERT INTO activities(id,project_id,actor_id,action,detail,entity_id) VALUES(?,?,?,'创建项目',?,?)",
-          [id(), p.id, admin.id, p.name, p.id],
-        );
     }
     const library = dbs.library;
-    if (!(await library.one("SELECT id FROM folders LIMIT 1")))
-      for (const [i, name] of [
-        "制度与流程",
-        "常用模板",
-        "技术资料",
-        "管理资料",
-      ].entries()) {
+    if (
+      selected.has("library") &&
+      !(await library.one("SELECT id FROM folders LIMIT 1"))
+    )
+      for (const folder of libraryDocuments) {
         const fid = id();
         await library.run(
           "INSERT INTO folders(id,name,restricted,created_by) VALUES(?,?,?,?)",
-          [fid, name, i === 3, admin.id],
+          [fid, folder.folder, folder.restricted, admin.id],
         );
         await library.run(
           "INSERT INTO folder_members(folder_id,user_id,can_write) VALUES(?,?,1)",
           [fid, engineer.id],
         );
-        for (let j = 0; j < 2; j++) {
+        for (const document of folder.files) {
           const file = id(),
             version = id(),
-            filename = [
-              ["费用报销规范.txt", "文件命名约定.txt"],
-              ["技术方案模板.md", "会议纪要模板.md"],
-              ["设备选型指南.md", "现场调试清单.txt"],
-              ["供应商评估要点.txt", "年度管理计划.md"],
-            ][i][j],
-            key = `library/${file}/${version}/${filename}`,
-            content = Buffer.from(
-              `${filename}\n\n${name}\n\n1. 明确责任人与执行日期。\n2. 及时整理原始材料并核对信息。\n3. 提交内部审核，保留确认后的文件版本。\n`,
-            );
+            key = `library/${file}/${version}/${document.name}`,
+            content = Buffer.from(document.body + "\n");
           await putObject(key, content, "text/plain");
           await library.run(
             "INSERT INTO files(id,folder_id,name,tags,created_by) VALUES(?,?,?,?,?)",
-            [file, fid, filename, name, admin.id],
+            [file, fid, document.name, folder.folder, admin.id],
           );
           await library.run(
             "INSERT INTO file_versions(id,file_id,version,object_key,mime_type,size,uploaded_by) VALUES(?,?,1,?,?,?,?)",
@@ -272,168 +247,74 @@ export async function seed() {
         }
       }
     const notices = dbs.notices;
-    if (!(await notices.one("SELECT id FROM notices LIMIT 1")))
-      for (const [i, title] of [
-        "关于第四季度项目计划更新的通知",
-        "实验室设备使用与维护安排",
-        "费用报销材料提交说明",
-        "内部技术分享活动安排",
-      ].entries()) {
+    if (
+      selected.has("notices") &&
+      !(await notices.one("SELECT id FROM notices LIMIT 1"))
+    )
+      for (const notice of noticeExamples) {
         const nid = id(),
-          body = [
-            "请各项目负责人更新第四季度任务计划，确认负责人、验收人与起止日期。\n\n本周五前完成本轮计划确认；项目讨论请在对应项目聊天中进行。",
-            "实验室设备维护安排在本周末进行。请提前登记使用需求，完成后填写设备使用记录。",
-            "请按材料、设备、差旅等类别填写费用明细，并上传相应凭证。提交后由指定审核人审核，审核通过后由财务记账。",
-            "下周三下午举行技术分享会，请有意分享的同事提前准备主题与材料。",
-          ][i];
+          status = notice.draft ? "draft" : "published",
+          audience = notice.selected ? "selected" : "all",
+          recipients = notice.selected ? [engineer.id, reviewer.id] : [];
         await notices.run(
-          "INSERT INTO notices(id,title,body,author_id,status,audience,pinned,revision,published_at) VALUES(?,?,?,?,'published','all',?,1,NOW())",
-          [nid, title, body, admin.id, i === 0],
-        );
-        await notices.run(
-          "INSERT INTO publications(notice_id,revision,snapshot,actor_id) VALUES(?,1,?,?)",
-          [nid, JSON.stringify({ title, body }), admin.id],
-        );
-      }
-    const finance = dbs.finance;
-    if (!(await finance.one("SELECT id FROM categories LIMIT 1")))
-      for (const name of ["材料费", "设备费", "差旅费", "办公费", "其他费用"])
-        await finance.run("INSERT INTO categories(id,name) VALUES(?,?)", [
-          id(),
-          name,
-        ]);
-    if (!(await finance.one("SELECT id FROM expenses LIMIT 1"))) {
-      const categories = await finance.rows(
-        "SELECT * FROM categories ORDER BY name",
-      );
-      const cats = [
-        "材料费",
-        "设备费",
-        "差旅费",
-        "办公费",
-        "差旅费",
-        "材料费",
-      ].map((name) => categories.find((c) => c.name === name));
-      for (let i = 0; i < 6; i++) {
-        const eid = id(),
-          status = [
-            "draft",
-            "submitted",
-            "rejected",
-            "approved",
-            "posted",
-            "reversed",
-          ][i],
-          amount = [
-            "286.50",
-            "1580.00",
-            "936.80",
-            "2400.00",
-            "680.30",
-            "320.00",
-          ][i];
-        await finance.run(
-          "INSERT INTO expenses(id,code,title,description,applicant_id,reviewer_id,status,total) VALUES(?,?,?,?,?,?,?,?)",
+          "INSERT INTO notices(id,title,body,author_id,status,audience,pinned,revision,published_at) VALUES(?,?,?,?,?,?,?,?,?)",
           [
-            eid,
-            "BX-20261009-EX0" + i,
-            [
-              "传感器试验材料采购",
-              "研发设备配件采购",
-              "客户现场差旅费用",
-              "实验室办公设备",
-              "现场技术服务交通费",
-              "测试耗材采购",
-            ][i],
-            "费用明细及原始凭证已整理。",
-            i % 2 ? engineer.id : admin.id,
-            reviewer.id,
+            nid,
+            notice.title,
+            notice.body,
+            admin.id,
             status,
-            amount,
+            audience,
+            notice.pinned,
+            notice.draft ? 0 : 1,
+            notice.draft ? null : new Date(),
           ],
         );
-        await finance.run(
-          "INSERT INTO expense_items(id,expense_id,category_id,category_name,expense_date,description,amount,position) VALUES(?,?,?,?,?,?,?,0)",
-          [
-            id(),
-            eid,
-            cats[i % cats.length].id,
-            cats[i % cats.length].name,
-            localDay(),
-            "项目工作费用",
-            amount,
-          ],
+        for (const uid of recipients)
+          await notices.run(
+            "INSERT INTO recipients(notice_id,user_id) VALUES(?,?)",
+            [nid, uid],
+          );
+        await notices.run(
+          "INSERT INTO audit_log(id,notice_id,actor_id,action) VALUES(?,?,?,'创建草稿')",
+          [id(), nid, admin.id],
         );
-        const rid = id(),
-          name = "费用凭证.txt",
-          key = `finance/${eid}/${rid}/${name}`,
-          body = Buffer.from(
-            `费用凭证\n业务：项目工作费用\n金额：${amount} 元\n`,
+        if (!notice.draft) {
+          await notices.run(
+            "INSERT INTO publications(notice_id,revision,snapshot,actor_id) VALUES(?,1,?,?)",
+            [
+              nid,
+              JSON.stringify({
+                ...(await notices.one("SELECT * FROM notices WHERE id=?", [
+                  nid,
+                ])),
+                status: "draft",
+                revision: 0,
+                published_at: null,
+                recipients: recipients.map((user_id) => ({ user_id })),
+                attachments: [],
+              }),
+              admin.id,
+            ],
           );
-        await putObject(key, body, "text/plain");
-        await finance.run(
-          "INSERT INTO receipts(id,expense_id,name,object_key,mime_type,size,uploaded_by) VALUES(?,?,?,?,?,?,?)",
-          [
-            rid,
-            eid,
-            name,
-            key,
-            "text/plain",
-            body.length,
-            i % 2 ? engineer.id : admin.id,
-          ],
-        );
-        const applicant = i % 2 ? engineer.id : admin.id;
-        const events = [
-          [applicant, "创建报销单", ""],
-          [applicant, "上传凭证", name],
-          ...(i > 0 ? [[applicant, "提交审核", ""]] : []),
-          ...(i === 2 ? [[reviewer.id, "退回修改", "请补充交通费用明细"]] : []),
-          ...(i >= 3 ? [[reviewer.id, "审核通过", "费用及凭证已核对"]] : []),
-          ...(i >= 4 ? [[accountant.id, "财务记账", "费用已登记"]] : []),
-          ...(i === 5
-            ? [[accountant.id, "冲销记账", "重复登记，冲销后重新申请"]]
-            : []),
-        ];
-        for (const [actor, action, note] of events) {
-          const snapshot =
-            action === "提交审核"
-              ? JSON.stringify({
-                  ...(await finance.one("SELECT * FROM expenses WHERE id=?", [
-                    eid,
-                  ])),
-                  status: "draft",
-                  items: await finance.rows(
-                    "SELECT * FROM expense_items WHERE expense_id=?",
-                    [eid],
-                  ),
-                  receipts: await finance.rows(
-                    "SELECT * FROM receipts WHERE expense_id=?",
-                    [eid],
-                  ),
-                })
-              : null;
-          await finance.run(
-            "INSERT INTO expense_history(id,expense_id,actor_id,action,note,snapshot) VALUES(?,?,?,?,?,?)",
-            [id(), eid, actor, action, note, snapshot],
+          await notices.run(
+            "INSERT INTO audit_log(id,notice_id,actor_id,action) VALUES(?,?,?,'发布公告')",
+            [id(), nid, admin.id],
           );
-        }
-        if (i >= 4) {
-          const lid = id();
-          await finance.run(
-            "INSERT INTO ledger(id,expense_id,kind,amount,posting_date,actor_id) VALUES(?,?,'posting',?,?,?)",
-            [lid, eid, amount, localDay(), accountant.id],
-          );
-          if (i === 5)
-            await finance.run(
-              "INSERT INTO ledger(id,expense_id,kind,amount,posting_date,actor_id,reason,reversal_of) VALUES(?,?,'reversal',?,?,?,'重复登记，冲销后重新申请',?)",
-              [id(), eid, "-" + amount, localDay(), accountant.id, lid],
-            );
         }
       }
-    }
+    const { seedFinance } = await import("./oa-finance-seed.ts");
+    if (selected.has("finance"))
+      await seedFinance(dbs.finance, {
+        applicant: engineer.id,
+        reviewer: reviewer.id,
+        accountant: accountant.id,
+      });
     const taskCenter = dbs["task-center"];
-    if (!(await taskCenter.one("SELECT id FROM tasks LIMIT 1"))) {
+    if (
+      selected.has("task-center") &&
+      !(await taskCenter.one("SELECT id FROM tasks LIMIT 1"))
+    ) {
       const titles = [
         "完成实验室设备维护",
         "整理研发设备台账",
@@ -462,20 +343,21 @@ export async function seed() {
           owner = users[i % users.length],
           acceptor = users[(i + 1) % users.length],
           creator = users[(i + 2) % users.length];
-        const start = new Date(localDay() + "T00:00:00Z"),
-          late = i === 0 || i === 6 || i === 12;
-        if (late) start.setUTCDate(start.getUTCDate() - 7);
-        const dateStart = start.toISOString().slice(0, 10),
-          due = new Date(start);
-        due.setUTCDate(
-          due.getUTCDate() + (late ? 5 : i % 4 === 0 ? 0 : 3 + (i % 7)),
-        );
-        const end = due.toISOString().slice(0, 10);
+        const late = i === 0 || i === 6 || i === 12,
+          dateStart = dayOffset(late ? -7 : -5),
+          end = dayOffset(
+            late ? -2 : status === "done" ? -1 : i % 4 === 0 ? 0 : 3 + (i % 7),
+          ),
+          createdAt = dayOffset(-8) + " 09:00:00",
+          submittedAt = ["review", "done"].includes(status)
+            ? dayOffset(-2) + " 11:00:00"
+            : null,
+          completedAt = status === "done" ? dayOffset(-1) + " 16:00:00" : null;
         await taskCenter.run(
-          "INSERT INTO tasks(id,code,title,description,creator_id,owner_id,reviewer_id,status,priority,start_date,due_date,submitted_at,completed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,IF(? IN ('review','done'),NOW(),NULL),IF(?='done',NOW(),NULL))",
+          "INSERT INTO tasks(id,code,title,description,creator_id,owner_id,reviewer_id,status,priority,start_date,due_date,submitted_at,completed_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
           [
             tid,
-            "RW-DEMO-" + String(i + 1).padStart(3, "0"),
+            `RW-${localDay().slice(0, 4)}-${String(i + 1).padStart(3, "0")}`,
             titles[i],
             "完成所列工作事项，整理执行结果，由验收人核对确认。",
             creator.id,
@@ -485,8 +367,9 @@ export async function seed() {
             ["normal", "high", "urgent"][i % 3],
             dateStart,
             end,
-            status,
-            status,
+            submittedAt,
+            completedAt,
+            createdAt,
           ],
         );
         for (let j = 0; j < 3; j++)
@@ -501,36 +384,62 @@ export async function seed() {
               j,
             ],
           );
-        const aid = id(),
-          name = "工作要求.txt",
-          key = `task-center/${tid}/${aid}/${name}`,
-          body = Buffer.from(
-            `任务：${titles[i]}\n\n1. 确认范围与要求。\n2. 完成检查清单，整理结果。\n3. 提交验收人确认。\n`,
+        for (const purpose of [
+          "requirement",
+          ...(["review", "done"].includes(status) ? ["result"] : []),
+        ]) {
+          const aid = id(),
+            name = purpose === "requirement" ? "工作要求.txt" : "执行结果.txt",
+            key = `task-center/${tid}/${aid}/${name}`,
+            body = Buffer.from(
+              purpose === "requirement"
+                ? `任务：${titles[i]}\n\n1. 确认范围与要求。\n2. 完成检查清单，整理结果。\n3. 提交验收人确认。\n`
+                : `任务：${titles[i]}\n\n检查清单已逐项完成，执行结果与要求一致，请验收人核对。\n`,
+            );
+          await putObject(key, body, "text/plain");
+          await taskCenter.run(
+            "INSERT INTO attachments(id,task_id,name,purpose,object_key,mime_type,size,uploaded_by,created_at) VALUES(?,?,?,?,?,'text/plain',?,?,?)",
+            [
+              aid,
+              tid,
+              name,
+              purpose,
+              key,
+              body.length,
+              purpose === "requirement" ? creator.id : owner.id,
+              purpose === "requirement" ? createdAt : submittedAt,
+            ],
           );
-        await putObject(key, body, "text/plain");
-        await taskCenter.run(
-          "INSERT INTO attachments(id,task_id,name,purpose,object_key,mime_type,size,uploaded_by) VALUES(?,?,?,'requirement',?,'text/plain',?,?)",
-          [aid, tid, name, key, body.length, creator.id],
-        );
+        }
         const events = [
-          [creator.id, "创建任务", ""],
-          [creator.id, "上传任务要求", name],
+          [creator.id, "创建任务", "", createdAt],
+          [creator.id, "上传任务要求", "工作要求.txt", createdAt],
           ...(["doing", "review", "done"].includes(status)
-            ? [[owner.id, "开始执行", ""]]
+            ? [[owner.id, "开始执行", "", dateStart + " 10:00:00"]]
             : []),
           ...(["review", "done"].includes(status)
-            ? [[owner.id, "提交验收", "检查项与执行结果已核对"]]
+            ? [
+                [owner.id, "上传完成材料", "执行结果.txt", submittedAt!],
+                [owner.id, "提交验收", "检查项与执行结果已核对", submittedAt!],
+              ]
             : []),
           ...(status === "done"
-            ? [[acceptor.id, "验收通过", "已确认执行结果"]]
+            ? [[acceptor.id, "验收通过", "已确认执行结果", completedAt!]]
             : []),
           ...(status === "cancelled"
-            ? [[creator.id, "取消任务", "工作安排已调整"]]
+            ? [
+                [
+                  creator.id,
+                  "取消任务",
+                  "工作安排已调整",
+                  dayOffset(-3) + " 15:00:00",
+                ],
+              ]
             : []),
         ];
-        for (const [actor, action, note] of events)
+        for (const [actor, action, note, created_at] of events)
           await taskCenter.run(
-            "INSERT INTO history(id,task_id,actor_id,action,note,snapshot) VALUES(?,?,?,?,?,?)",
+            "INSERT INTO history(id,task_id,actor_id,action,note,snapshot,created_at) VALUES(?,?,?,?,?,?,?)",
             [
               id(),
               tid,
@@ -539,20 +448,23 @@ export async function seed() {
               note,
               action === "提交验收"
                 ? JSON.stringify({
-                    task: await taskCenter.one(
-                      "SELECT * FROM tasks WHERE id=?",
-                      [tid],
-                    ),
+                    ...(await taskCenter.one("SELECT * FROM tasks WHERE id=?", [
+                      tid,
+                    ])),
+                    status: "doing",
+                    submitted_at: null,
+                    completed_at: null,
                     checklist: await taskCenter.rows(
-                      "SELECT * FROM checklist_items WHERE task_id=?",
+                      "SELECT id,title,done FROM checklist_items WHERE task_id=? ORDER BY position",
                       [tid],
                     ),
                     attachments: await taskCenter.rows(
-                      "SELECT * FROM attachments WHERE task_id=?",
+                      "SELECT id,name,purpose,object_key,preview_key,mime_type,size FROM attachments WHERE task_id=? AND deleted_at IS NULL",
                       [tid],
                     ),
                   })
                 : null,
+              created_at,
             ],
           );
         await taskCenter.run(

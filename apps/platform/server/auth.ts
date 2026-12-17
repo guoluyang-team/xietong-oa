@@ -9,8 +9,7 @@ import { assert } from "../../../packages/server/core.ts";
 export const authRouter = Router();
 const hash = (token: string) =>
   createHash("sha256").update(token).digest("hex");
-const safeFields =
-  "u.id,u.name,u.email,u.role,u.title,u.color,u.active,u.notify_enabled";
+const safeFields = "u.id,u.name,u.email,u.role,u.title,u.color,u.active";
 export const authenticate: RequestHandler = async (req, res, next) => {
   const token = req.cookies.oa_session;
   const user = token
@@ -59,15 +58,10 @@ authRouter.post("/login", limiter, async (req, res) => {
     "INSERT INTO sessions(id,user_id,expires_at) VALUES(?,?,DATE_ADD(NOW(), INTERVAL 7 DAY))",
     [hash(token), user.id],
   );
-  const isNative =
-    req.headers["x-oa-client"] === "native" ||
-    (process.env.NATIVE_ORIGINS || "capacitor://localhost,https://localhost")
-      .split(",")
-      .includes(req.headers.origin || "");
   res.cookie("oa_session", token, {
     httpOnly: true,
     secure,
-    sameSite: isNative && secure ? "none" : "lax",
+    sameSite: "lax",
     maxAge: 7 * 86400000,
     path: "/api",
   });
@@ -92,13 +86,11 @@ authRouter.patch("/profile", authenticate, async (req, res) => {
     .object({
       name: z.string().trim().min(1).max(80),
       title: z.string().max(100),
-      notify_enabled: z.boolean(),
     })
     .parse(req.body);
-  await run("UPDATE users SET name=?,title=?,notify_enabled=? WHERE id=?", [
+  await run("UPDATE users SET name=?,title=? WHERE id=?", [
     data.name,
     data.title,
-    data.notify_enabled,
     res.locals.user.id,
   ]);
   res.json({ ok: true });

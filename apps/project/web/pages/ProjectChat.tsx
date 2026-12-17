@@ -408,8 +408,7 @@ export default function ProjectChat({
                 e.key === "Enter" &&
                 !e.shiftKey &&
                 !e.nativeEvent.isComposing &&
-                e.keyCode !== 229 &&
-                window.matchMedia("(pointer: fine)").matches
+                e.keyCode !== 229
               ) {
                 e.preventDefault();
                 void send();

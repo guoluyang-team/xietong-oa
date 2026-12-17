@@ -9,12 +9,7 @@ import { HttpError } from "./core.ts";
 export function createHttpApp() {
   const app = express();
   app.disable("x-powered-by");
-  const origins = [
-    process.env.APP_ORIGIN || "http://localhost:5173",
-    ...(
-      process.env.NATIVE_ORIGINS || "capacitor://localhost,https://localhost"
-    ).split(","),
-  ];
+  const origins = [process.env.APP_ORIGIN || "http://localhost:5173"];
   app.use(
     helmet({
       contentSecurityPolicy: {

@@ -127,8 +127,60 @@ test("六个模块示例初始化完整且重复执行不生成重复数据", as
       );
       assert.equal(
         (await dbs.finance.one("SELECT COUNT(*) AS n FROM ledger")).n,
-        3,
+        2,
       );
+      assert.equal(
+        (
+          await dbs.finance.one(
+            "SELECT COUNT(*) AS n FROM receipts WHERE expense_item_id IS NULL",
+          )
+        ).n,
+        0,
+      );
+      const expenses = await dbs.finance.rows(
+        "SELECT * FROM expenses ORDER BY code",
+      );
+      assert.deepEqual(
+        expenses.map((e: any) => e.status),
+        ["draft", "submitted", "supplement", "approved", "posted", "archived"],
+      );
+      for (const e of expenses) {
+        const items = await dbs.finance.rows(
+          "SELECT * FROM expense_items WHERE expense_id=?",
+          [e.id],
+        );
+        assert.equal(items.length, 2);
+        assert.equal(
+          items.reduce(
+            (sum: number, i: any) => sum + Math.round(Number(i.amount) * 100),
+            0,
+          ),
+          Math.round(Number(e.total) * 100),
+        );
+        const receipts = await dbs.finance.rows(
+          "SELECT * FROM receipts WHERE expense_id=?",
+          [e.id],
+        );
+        assert.equal(receipts.length, 3);
+        for (const item of items)
+          assert.ok(receipts.some((r: any) => r.expense_item_id === item.id));
+        const posted = ["posted", "archived"].includes(e.status);
+        assert.equal(
+          !!e.payment_date && !!e.paid_by && !!e.payment_reference,
+          posted,
+        );
+        assert.equal(!!e.confirmed_at, e.status === "archived");
+        if (["supplement", "approved", "posted", "archived"].includes(e.status))
+          assert.ok(e.reviewed_by && e.reviewed_at);
+        if (e.status === "supplement")
+          assert.ok(e.return_reason && e.supplement_round === 1);
+        const ledger = await dbs.finance.rows(
+          "SELECT * FROM ledger WHERE expense_id=?",
+          [e.id],
+        );
+        assert.equal(ledger.length, posted ? 1 : 0);
+        if (posted) assert.equal(ledger[0].amount, e.total);
+      }
       assert.equal(
         (await dbs["task-center"].one("SELECT COUNT(*) AS n FROM tasks")).n,
         20,
@@ -136,7 +188,7 @@ test("六个模块示例初始化完整且重复执行不生成重复数据", as
       assert.equal(
         (await dbs["task-center"].one("SELECT COUNT(*) AS n FROM attachments"))
           .n,
-        20,
+        28,
       );
       assert.equal(
         (
@@ -171,6 +223,94 @@ test("六个模块示例初始化完整且重复执行不生成重复数据", as
         5,
       );
     }
+    assert.equal(
+      (await dbs.project.rows("SHOW COLUMNS FROM folder_members")).some(
+        (c: any) => c.Field === "can_write",
+      ),
+      false,
+    );
+    assert.equal(
+      (
+        await dbs.project.one(
+          "SELECT COUNT(*) AS n FROM tasks WHERE completed_at < created_at OR (completed_at IS NOT NULL AND status <> 'done')",
+        )
+      ).n,
+      0,
+    );
+    assert.equal(
+      (
+        await dbs.notices.one(
+          "SELECT COUNT(*) AS n FROM notices WHERE status='draft' AND revision=0 AND published_at IS NULL",
+        )
+      ).n,
+      1,
+    );
+    assert.equal(
+      (await dbs.notices.one("SELECT COUNT(*) AS n FROM publications")).n,
+      3,
+    );
+    assert.equal(
+      (await dbs.notices.one("SELECT COUNT(*) AS n FROM recipients")).n,
+      2,
+    );
+    const publications = await dbs.notices.rows(
+      "SELECT snapshot FROM publications",
+    );
+    for (const publication of publications) {
+      const snapshot =
+        typeof publication.snapshot === "string"
+          ? JSON.parse(publication.snapshot)
+          : publication.snapshot;
+      assert.equal(snapshot.status, "draft");
+      assert.equal(snapshot.revision, 0);
+      assert.ok(Array.isArray(snapshot.recipients));
+      assert.ok(Array.isArray(snapshot.attachments));
+    }
+    const guide = await dbs.library.one(
+      "SELECT v.object_key FROM files f JOIN file_versions v ON v.file_id=f.id WHERE f.name='费用报销规范.txt'",
+    );
+    const { getObject, putObject } =
+      await import("../packages/server/storage.ts");
+    let text = "";
+    for await (const chunk of await getObject(guide.object_key))
+      text += chunk.toString();
+    for (const required of [
+      "每项费用明细可以上传多份凭证",
+      "任一审核人",
+      "待补充材料",
+      "待确认到账",
+      "已归档",
+    ])
+      assert.ok(text.includes(required));
+    const histories = await dbs["task-center"].rows(
+      "SELECT task_id,snapshot FROM history WHERE action='提交验收'",
+    );
+    assert.equal(histories.length, 8);
+    for (const h of histories) {
+      const snapshot =
+        typeof h.snapshot === "string" ? JSON.parse(h.snapshot) : h.snapshot;
+      assert.equal(snapshot.id, h.task_id);
+      assert.equal(snapshot.status, "doing");
+      assert.equal(snapshot.completed_at, null);
+      assert.ok(snapshot.checklist.every((item: any) => item.done));
+      assert.ok(snapshot.attachments.some((a: any) => a.purpose === "result"));
+    }
+    assert.equal(
+      (
+        await dbs["task-center"].one(
+          "SELECT COUNT(*) AS n FROM attachments a JOIN history h ON h.task_id=a.task_id WHERE h.action='提交验收' AND a.created_at>h.created_at",
+        )
+      ).n,
+      0,
+    );
+    assert.equal(
+      (
+        await dbs["task-center"].one(
+          "SELECT COUNT(*) AS n FROM tasks WHERE status='cancelled' AND id NOT IN (SELECT task_id FROM history WHERE action='取消任务' AND note<>'')",
+        )
+      ).n,
+      0,
+    );
     const member = await dbs.platform.one(
       "SELECT id FROM users WHERE email='member5@projectflow.local'",
     );
@@ -186,6 +326,44 @@ test("六个模块示例初始化完整且重复执行不生成重复数据", as
       ),
       undefined,
       "重新加载示例不能恢复已撤销授权",
+    );
+    const accounts = await dbs.platform.rows("SELECT * FROM users ORDER BY id"),
+      finance = await dbs.finance.rows("SELECT * FROM expenses ORDER BY id"),
+      previousProjects = await dbs.project.rows("SELECT id FROM projects");
+    const obsoleteKey = "projects/obsolete.txt";
+    await putObject(obsoleteKey, Buffer.from("obsolete"), "text/plain");
+    const { resetDemo } = await import("../scripts/oa-reset-demo.ts");
+    await assert.rejects(resetDemo(["platform"]), /平台账号/);
+    await resetDemo();
+    assert.deepEqual(
+      await dbs.platform.rows("SELECT * FROM users ORDER BY id"),
+      accounts,
+    );
+    assert.deepEqual(
+      await dbs.finance.rows("SELECT * FROM expenses ORDER BY id"),
+      finance,
+    );
+    assert.equal(
+      await dbs.platform.one(
+        "SELECT * FROM module_grants WHERE user_id=? AND module_id='task-center'",
+        [member.id],
+      ),
+      undefined,
+      "清空任务后重新生成示例也不能恢复撤销的授权",
+    );
+    assert.equal(
+      (
+        await dbs.project.one(
+          "SELECT COUNT(*) AS n FROM projects WHERE id IN (?)",
+          [previousProjects.map((p: any) => p.id)],
+        )
+      ).n,
+      0,
+    );
+    await assert.rejects(getObject(obsoleteKey));
+    assert.equal(
+      (await dbs["task-center"].one("SELECT COUNT(*) AS n FROM tasks")).n,
+      20,
     );
     assert.equal(
       (

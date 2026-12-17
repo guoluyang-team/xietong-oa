@@ -288,7 +288,10 @@
   align-items: center;
   color: #1d2939;
 }
-:where(.project-content, .project-dialog) .dashboard-main > section:not(.panel) > .panel-title {
+:where(.project-content, .project-dialog)
+  .dashboard-main
+  > section:not(.panel)
+  > .panel-title {
   padding: 0 0 16px;
 }
 :where(.project-content, .project-dialog) .project-grid {
@@ -423,7 +426,10 @@
   white-space: nowrap;
   margin-left: auto;
 }
-:where(.project-content, .project-dialog) .project-card-footer .avatar-group .avatar {
+:where(.project-content, .project-dialog)
+  .project-card-footer
+  .avatar-group
+  .avatar {
   width: 22px !important;
   height: 22px !important;
   font-size: 9px !important;
@@ -562,7 +568,8 @@
   padding: 12px 0;
   position: relative;
 }
-:where(.project-content, .project-dialog) .activity-item:not(:last-child):after {
+:where(.project-content, .project-dialog)
+  .activity-item:not(:last-child):after {
   content: "";
   position: absolute;
   left: 14px;
@@ -659,7 +666,9 @@
   color: white;
   box-shadow: none;
 }
-:where(.project-content, .project-dialog) .calendar-grid > button.is-today:not(.selected) {
+:where(.project-content, .project-dialog)
+  .calendar-grid
+  > button.is-today:not(.selected) {
   box-shadow: inset 0 0 0 1px #60a5fa;
 }
 :where(.project-content, .project-dialog) .calendar-grid > button > i {
@@ -696,7 +705,8 @@
   padding-bottom: 21px;
   position: relative;
 }
-:where(.project-content, .project-dialog) .mini-milestone:not(:last-child):before {
+:where(.project-content, .project-dialog)
+  .mini-milestone:not(:last-child):before {
   content: "";
   position: absolute;
   width: 1px;
@@ -1115,14 +1125,21 @@
   padding: 0 22px 25px;
   gap: 24px;
 }
-:where(.project-content, .project-dialog) .project-summary-stats > div > strong {
+:where(.project-content, .project-dialog)
+  .project-summary-stats
+  > div
+  > strong {
   display: block;
   font-size: 27px;
   font-weight: 500;
   color: #344054;
   margin-bottom: 7px;
 }
-:where(.project-content, .project-dialog) .project-summary-stats > div > strong > small {
+:where(.project-content, .project-dialog)
+  .project-summary-stats
+  > div
+  > strong
+  > small {
   font-size: 13px;
   color: #667085;
   margin-left: 3px;
@@ -1177,7 +1194,9 @@
   color: #667085;
   margin-bottom: 5px;
 }
-:where(.project-content, .project-dialog) .member-item span:not(.avatar):not(.badge) {
+:where(.project-content, .project-dialog)
+  .member-item
+  span:not(.avatar):not(.badge) {
   font-size: 11px;
   color: #667085;
 }
@@ -1734,7 +1753,9 @@
   padding: 19px 0;
   border-top: 1px solid #e2e8f0;
 }
-:where(.project-content, .project-dialog) .project-summary-row > div:first-child {
+:where(.project-content, .project-dialog)
+  .project-summary-row
+  > div:first-child {
   flex: 1;
   min-width: 0;
 }
@@ -1772,7 +1793,10 @@
 :where(.project-content, .project-dialog) .type-distribution > div:last-child {
   margin: 0;
 }
-:where(.project-content, .project-dialog) .type-distribution > div > div:first-child {
+:where(.project-content, .project-dialog)
+  .type-distribution
+  > div
+  > div:first-child {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1874,7 +1898,11 @@
   flex: 1;
   min-width: 0;
 }
-:where(.project-content, .project-dialog) .overview-milestones > a > div > strong {
+:where(.project-content, .project-dialog)
+  .overview-milestones
+  > a
+  > div
+  > strong {
   display: block;
   font-size: 12px;
   font-weight: 500;
@@ -2024,7 +2052,9 @@
   color: #667085;
   white-space: nowrap;
 }
-:where(.project-content, .project-dialog) .template-option > svg:last-child:not(:first-child) {
+:where(.project-content, .project-dialog)
+  .template-option
+  > svg:last-child:not(:first-child) {
   position: absolute;
   right: 10px;
   top: 13px;
@@ -2062,7 +2092,9 @@
   color: #667085;
   cursor: pointer;
 }
-:where(.project-content, .project-dialog) .member-checkboxes > label:has(input:checked) {
+:where(.project-content, .project-dialog)
+  .member-checkboxes
+  > label:has(input:checked) {
   background: #f8fafc;
   border-color: #cbd5e1;
 }
@@ -2189,7 +2221,10 @@
   line-height: 1.6;
   cursor: pointer;
 }
-:where(.project-content, .project-dialog) .checklist-item > label.completed > span {
+:where(.project-content, .project-dialog)
+  .checklist-item
+  > label.completed
+  > span {
   text-decoration: line-through;
   color: #667085;
 }
@@ -2491,9 +2526,6 @@
 :where(.project-content, .project-dialog) .spin {
   animation: spin 1s linear infinite;
 }
-:where(.project-content, .project-dialog) .mobile-brand {
-  display: none;
-}
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -2551,918 +2583,26 @@
   color: #344054;
   font-weight: 500;
 }
-@media (min-width: 1600px) {
-  :where(.project-content, .project-dialog) .dashboard-grid {
-    grid-template-columns: minmax(0, 1fr) 290px;
-  }
-  :where(.project-content, .project-dialog) .project-card {
-    padding: 22px;
-  }
-  :where(.project-content, .project-dialog) .dashboard-projects .project-card h3 {
-    font-size: 15px;
-  }
-  :where(.project-content, .project-dialog) .dashboard-projects .project-description {
-    font-size: 13px;
-    height: 41px;
-  }
-  :where(.project-content, .project-dialog) .stat-card {
-    padding: 20px 24px;
-  }
-  :where(.project-content, .project-dialog) .stat-card > strong {
-    font-size: 34px;
-  }
+:where(.project-content, .project-dialog) .dashboard-grid {
+  grid-template-columns: minmax(0, 1fr) 290px;
 }
-@media (max-width: 1250px) {
-  :where(.project-content, .project-dialog) .dashboard-grid {
-    grid-template-columns: minmax(0, 1fr) 240px;
-    gap: 20px;
-  }
-  :where(.project-content, .project-dialog) .dashboard-projects {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  :where(.project-content, .project-dialog) .dashboard-projects > .project-card:nth-child(3) {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .project-grid:not(.dashboard-projects) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  :where(.project-content, .project-dialog) .stat-card {
-    padding: 14px;
-  }
-  :where(.project-content, .project-dialog) .today-label {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .stat-foot {
-    font-size: 10px;
-  }
-  :where(.project-content, .project-dialog) .hide-tablet {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .project-detail-heading {
-    gap: 12px;
-  }
-  :where(.project-content, .project-dialog) .project-heading-info h1 {
-    font-size: 20px;
-  }
-  :where(.project-content, .project-dialog) .project-heading-actions > .avatar-group {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .project-overview-grid {
-    grid-template-columns: minmax(0, 1fr) 245px;
-    gap: 18px;
-  }
-  :where(.project-content, .project-dialog) .project-tabs {
-    gap: 23px;
-  }
-  :where(.project-content, .project-dialog) .file-layout {
-    grid-template-columns: 180px minmax(0, 1fr);
-    gap: 17px;
-  }
-  :where(.project-content, .project-dialog) .project-summary-stats {
-    gap: 15px;
-  }
-  :where(.project-content, .project-dialog) .milestone-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  :where(.project-content, .project-dialog) .workload-row {
-    grid-template-columns: 90px 1fr 34px;
-    gap: 10px;
-  }
-  :where(.project-content, .project-dialog) .workload-row > span {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .project-summary-row {
-    gap: 10px;
-  }
-  :where(.project-content, .project-dialog) .project-summary-progress {
-    width: 65px;
-  }
+:where(.project-content, .project-dialog) .project-card {
+  padding: 22px;
 }
-@media (max-width: 1020px) {
-  :where(.project-content, .project-dialog) .dashboard-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  :where(.project-content, .project-dialog) .dashboard-aside {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 20px;
-    align-items: start;
-  }
-  :where(.project-content, .project-dialog) .dashboard-projects {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  :where(.project-content, .project-dialog) .dashboard-projects > .project-card:nth-child(3) {
-    display: block;
-  }
-  :where(.project-content, .project-dialog) .project-card {
-    padding: 15px;
-  }
-  :where(.project-content, .project-dialog) .project-card-footer {
-    gap: 3px;
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-  :where(.project-content, .project-dialog) .project-card-footer > span {
-    font-size: 9px;
-    white-space: nowrap;
-    margin-left: auto;
-  }
-  :where(.project-content, .project-dialog) .project-card-footer .avatar-group .avatar {
-    width: 22px !important;
-    height: 22px !important;
-    font-size: 9px !important;
-  }
-  :where(.project-content, .project-dialog) .stat-card-top {
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .stat-icon {
-    width: 25px;
-    height: 25px;
-  }
-  :where(.project-content, .project-dialog) .stat-icon > svg {
-    width: 16px;
-  }
-  :where(.project-content, .project-dialog) .stats-grid {
-    gap: 12px;
-  }
-  :where(.project-content, .project-dialog) .project-overview-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  :where(.project-content, .project-dialog) .project-overview-grid > aside {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 18px;
-    align-items: start;
-  }
-  :where(.project-content, .project-dialog) .project-heading-actions .btn {
-    padding: 8px 10px;
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .project-heading-info h1 {
-    font-size: 19px;
-  }
-  :where(.project-content, .project-dialog) .project-tabs {
-    gap: 22px;
-  }
-  :where(.project-content, .project-dialog) .project-tabs > button {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .file-layout {
-    grid-template-columns: 170px minmax(0, 1fr);
-    gap: 16px;
-  }
-  :where(.project-content, .project-dialog) .file-toolbar > .toolbar-right .search-input {
-    max-width: 170px;
-  }
-  :where(.project-content, .project-dialog) .file-toolbar .search-input input {
-    width: 100%;
-  }
-  :where(.project-content, .project-dialog) .overview-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  :where(.project-content, .project-dialog) .settings-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  :where(.project-content, .project-dialog) .template-grid {
-    gap: 18px;
-  }
-  :where(.project-content, .project-dialog) .notes-grid {
-    gap: 18px;
-  }
+:where(.project-content, .project-dialog) .dashboard-projects .project-card h3 {
+  font-size: 15px;
 }
-@media (max-width: 800px) {
-  :where(.project-content, .project-dialog) .project-heading-info h1 {
-    font-size: 20px;
-  }
-  :where(.project-content, .project-dialog) .project-grid {
-    gap: 16px;
-  }
-  :where(.project-content, .project-dialog) .project-card {
-    padding: 19px;
-  }
-  :where(.project-content, .project-dialog) .dashboard-projects .project-card {
-    padding: 15px;
-  }
-  :where(.project-content, .project-dialog) .toast {
-    bottom: 85px;
-  }
-  :where(.project-content, .project-dialog) .task-table .task-title-cell {
-    max-width: 330px;
-  }
-  :where(.project-content, .project-dialog) .kanban {
-    grid-auto-columns: 260px;
-  }
-  :where(.project-content, .project-dialog) .folder-edit {
-    opacity: 1;
-  }
-  :where(.project-content, .project-dialog) .mobile-brand {
-    display: block;
-    margin-bottom: 55px;
-  }
+:where(.project-content, .project-dialog)
+  .dashboard-projects
+  .project-description {
+  font-size: 13px;
+  height: 41px;
 }
-@media (max-width: 570px) {
-  :where(.project-content, .project-dialog) :root {
-    font-size: 14px;
-  }
-  :where(.project-content, .project-dialog) .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    margin-bottom: 23px;
-  }
-  :where(.project-content, .project-dialog) .stat-card {
-    padding: 14px 15px 11px;
-    border-radius: 8px;
-  }
-  :where(.project-content, .project-dialog) .stat-card-top {
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .stat-icon {
-    width: 27px;
-    height: 27px;
-  }
-  :where(.project-content, .project-dialog) .stat-card > strong {
-    font-size: 29px;
-    margin-top: 3px;
-    margin-bottom: 9px;
-  }
-  :where(.project-content, .project-dialog) .stat-foot {
-    font-size: 10px;
-    padding-top: 9px;
-  }
-  :where(.project-content, .project-dialog) .dashboard-grid {
-    gap: 0;
-  }
-  :where(.project-content, .project-dialog) .dashboard-main > section {
-    margin-bottom: 23px;
-  }
-  :where(.project-content, .project-dialog) .panel-title {
-    padding: 17px;
-  }
-  :where(.project-content, .project-dialog) .panel-title h2 {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .dashboard-main > section:not(.panel) > .panel-title {
-    padding: 0 0 14px;
-  }
-  :where(.project-content, .project-dialog) .project-grid:not(.dashboard-projects) {
-    grid-template-columns: 1fr;
-  }
-  :where(.project-content, .project-dialog) .dashboard-projects {
-    display: flex;
-    overflow: auto;
-    scroll-snap-type: x mandatory;
-    margin-right: -16px;
-    padding-right: 16px;
-    padding-bottom: 7px;
-    gap: 12px;
-    scrollbar-width: none;
-  }
-  :where(.project-content, .project-dialog) .dashboard-projects .project-card {
-    min-width: 245px;
-    width: 245px;
-    padding: 18px;
-    scroll-snap-align: start;
-  }
-  :where(.project-content, .project-dialog) .dashboard-projects .project-card h3 {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .dashboard-projects .project-description {
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .project-card-footer > span {
-    font-size: 11px;
-    white-space: nowrap;
-    margin-left: auto;
-  }
-  :where(.project-content, .project-dialog) .project-card-footer .avatar-group .avatar {
-    width: 22px !important;
-    height: 22px !important;
-    font-size: 9px !important;
-  }
-  :where(.project-content, .project-dialog) .project-type {
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .project-card h3 {
-    font-size: 15px;
-  }
-  :where(.project-content, .project-dialog) .project-description {
-    font-size: 12px;
-    line-height: 1.8;
-  }
-  :where(.project-content, .project-dialog) .progress-label {
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .project-card-footer {
-    margin-top: 15px;
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-  :where(.project-content, .project-dialog) .hide-mobile {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .task-table th {
-    font-size: 10px;
-    padding: 11px 12px;
-  }
-  :where(.project-content, .project-dialog) .task-table td {
-    font-size: 11px;
-    padding: 14px 12px;
-  }
-  :where(.project-content, .project-dialog) .task-table th:last-child,
-  :where(.project-content, .project-dialog) .task-table td:last-child {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .task-table .task-title-cell {
-    gap: 7px;
-    max-width: 180px;
-    min-width: 130px;
-  }
-  :where(.project-content, .project-dialog) .task-title-cell > span:nth-child(2) {
-    min-width: unset;
-    max-width: 145px;
-  }
-  :where(.project-content, .project-dialog) .task-title-cell > svg {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .task-table .person > .avatar {
-    height: 23px !important;
-    width: 23px !important;
-    font-size: 10px !important;
-  }
-  :where(.project-content, .project-dialog) .task-table .badge {
-    font-size: 9px;
-    padding: 3px 5px;
-  }
-  :where(.project-content, .project-dialog) .task-table .badge > i {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .tab-row.compact {
-    padding: 0 17px;
-    gap: 22px;
-  }
-  :where(.project-content, .project-dialog) .dashboard-aside {
-    display: block;
-  }
-  :where(.project-content, .project-dialog) .dashboard-aside .calendar {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .milestones-panel .panel-title {
-    padding: 18px;
-  }
-  :where(.project-content, .project-dialog) .mini-milestones {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 13px;
-    padding: 0 18px 6px;
-  }
-  :where(.project-content, .project-dialog) .mini-milestone:last-child {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .mini-milestone:before {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .mini-milestone strong {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .mini-milestone p {
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .activity-list {
-    padding: 0 17px 9px;
-  }
-  :where(.project-content, .project-dialog) .activity-item {
-    gap: 10px;
-    padding: 12px 0;
-  }
-  :where(.project-content, .project-dialog) .activity-item p,
-  :where(.project-content, .project-dialog) .activity-item p strong {
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .activity-detail {
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .toolbar {
-    gap: 13px;
-    align-items: stretch;
-  }
-  :where(.project-content, .project-dialog) .toolbar > .toolbar-right {
-    width: 100%;
-    gap: 8px;
-  }
-  :where(.project-content, .project-dialog) .toolbar > .toolbar-right > .search-input {
-    flex: 1;
-    min-width: 100px;
-  }
-  :where(.project-content, .project-dialog) .toolbar .search-input > input {
-    width: 100%;
-  }
-  :where(.project-content, .project-dialog) .toolbar select {
-    max-width: 130px;
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .segmented > button {
-    font-size: 12px;
-    padding: 8px 10px;
-  }
-  :where(.project-content, .project-dialog) .toolbar .btn {
-    padding: 8px 10px;
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .list-caption {
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .list-caption > span {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .project-heading-icon {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .project-detail-heading {
-    display: block;
-    margin-bottom: 20px;
-  }
-  :where(.project-content, .project-dialog) .project-heading-info h1 {
-    font-size: 22px;
-    gap: 8px;
-    line-height: 1.6;
-  }
-  :where(.project-content, .project-dialog) .project-heading-info .eyebrow {
-    font-size: 10px;
-  }
-  :where(.project-content, .project-dialog) .project-heading-info p {
-    font-size: 12px;
-    line-height: 1.8;
-  }
-  :where(.project-content, .project-dialog) .project-heading-actions {
-    margin-top: 17px;
-  }
-  :where(.project-content, .project-dialog) .project-heading-actions > .avatar-group {
-    display: flex;
-    margin-right: auto;
-  }
-  :where(.project-content, .project-dialog) .project-heading-actions > .btn {
-    padding: 8px 12px;
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .back-link {
-    margin-bottom: 17px;
-  }
-  :where(.project-content, .project-dialog) .project-tabs {
-    gap: 23px;
-    margin-right: -16px;
-    padding-right: 16px;
-    margin-bottom: 20px;
-  }
-  :where(.project-content, .project-dialog) .project-tabs > button {
-    font-size: 13px;
-    padding: 13px 0;
-  }
-  :where(.project-content, .project-dialog) .project-summary-stats {
-    padding: 0 18px 21px;
-    gap: 13px;
-  }
-  :where(.project-content, .project-dialog) .project-summary-stats > div > strong {
-    font-size: 24px;
-  }
-  :where(.project-content, .project-dialog) .project-summary-stats > div > strong > small {
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .project-summary-stats > div > span {
-    font-size: 10px;
-    white-space: nowrap;
-  }
-  :where(.project-content, .project-dialog) .project-objective {
-    font-size: 13px;
-    padding: 0 18px 22px;
-  }
-  :where(.project-content, .project-dialog) .project-overview-grid > aside {
-    display: block;
-  }
-  :where(.project-content, .project-dialog) .project-overview-grid .panel {
-    margin-bottom: 20px;
-  }
-  :where(.project-content, .project-dialog) .risk-box {
-    padding: 14px;
-  }
-  :where(.project-content, .project-dialog) .risk-box p {
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .timeline-panel {
-    padding: 0 15px;
-  }
-  :where(.project-content, .project-dialog) .milestone-grid {
-    grid-template-columns: 1fr;
-  }
-  :where(.project-content, .project-dialog) .milestone-card {
-    padding: 20px;
-  }
-  :where(.project-content, .project-dialog) .milestone-card > p {
-    min-height: 0;
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .milestone-card h3 {
-    font-size: 14px;
-    margin-top: 17px;
-  }
-  :where(.project-content, .project-dialog) .milestone-card-footer {
-    font-size: 12px;
-    margin-top: 20px;
-  }
-  :where(.project-content, .project-dialog) .section-heading {
-    align-items: flex-start;
-    gap: 12px;
-  }
-  :where(.project-content, .project-dialog) .section-heading h2 {
-    font-size: 14px;
-  }
-  :where(.project-content, .project-dialog) .section-heading p {
-    font-size: 11px;
-    max-width: 225px;
-  }
-  :where(.project-content, .project-dialog) .section-heading .btn {
-    font-size: 12px;
-    padding: 8px 10px;
-    gap: 4px;
-  }
-  :where(.project-content, .project-dialog) .section-heading .heading-actions {
-    gap: 7px;
-    justify-content: flex-end;
-  }
-  :where(.project-content, .project-dialog) .section-heading .heading-actions > .btn {
-    font-size: 11px;
-    padding: 7px 8px;
-  }
-  :where(.project-content, .project-dialog) .indicator-grid,
-  :where(.project-content, .project-dialog) .notes-grid {
-    grid-template-columns: 1fr;
-    gap: 15px;
-  }
-  :where(.project-content, .project-dialog) .note-body {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .settings-form {
-    padding: 0 18px 23px;
-  }
-  :where(.project-content, .project-dialog) .settings-columns {
-    gap: 20px;
-  }
-  :where(.project-content, .project-dialog) .settings-form .field {
-    margin-bottom: 18px;
-  }
-  :where(.project-content, .project-dialog) .template-grid {
-    grid-template-columns: 1fr;
-  }
-  :where(.project-content, .project-dialog) .template-card {
-    padding: 22px;
-  }
-  :where(.project-content, .project-dialog) .template-tasks {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 15px;
-  }
-  :where(.project-content, .project-dialog) .file-layout {
-    display: flex;
-    flex-direction: column;
-    gap: 15px;
-  }
-  :where(.project-content, .project-dialog) .folder-sidebar {
-    width: 100%;
-    min-height: auto;
-    padding: 11px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    overflow: auto;
-    white-space: nowrap;
-  }
-  :where(.project-content, .project-dialog) .folder-sidebar-title {
-    padding: 0 8px 0 3px;
-    flex-shrink: 0;
-    font-size: 12px;
-    gap: 5px;
-  }
-  :where(.project-content, .project-dialog) .folder-sidebar > select {
-    width: 130px;
-    flex-shrink: 0;
-    margin: 0;
-  }
-  :where(.project-content, .project-dialog) .folder-item {
-    width: auto;
-    flex-shrink: 0;
-    font-size: 11px;
-    min-height: 33px;
-    padding: 8px;
-  }
-  :where(.project-content, .project-dialog) .folder-item > span:last-child {
-    margin-left: 4px;
-  }
-  :where(.project-content, .project-dialog) .folder-row {
-    flex-shrink: 0;
-  }
-  :where(.project-content, .project-dialog) .folder-row .folder-item {
-    max-width: 170px;
-    padding-right: 23px;
-  }
-  :where(.project-content, .project-dialog) .file-main {
-    width: 100%;
-  }
-  :where(.project-content, .project-dialog) .file-toolbar {
-    padding: 16px;
-    gap: 13px;
-  }
-  :where(.project-content, .project-dialog) .file-toolbar > div:first-child {
-    width: 100%;
-  }
-  :where(.project-content, .project-dialog) .file-toolbar > .toolbar-right {
-    width: 100%;
-  }
-  :where(.project-content, .project-dialog) .file-toolbar > .toolbar-right > .search-input {
-    flex: 1;
-    max-width: none;
-  }
-  :where(.project-content, .project-dialog) .file-toolbar .search-input > input {
-    width: 100%;
-  }
-  :where(.project-content, .project-dialog) .file-table td {
-    padding: 15px 12px;
-  }
-  :where(.project-content, .project-dialog) .file-table th {
-    padding: 12px;
-    font-size: 10px;
-  }
-  :where(.project-content, .project-dialog) .file-name {
-    gap: 9px;
-    max-width: 230px;
-  }
-  :where(.project-content, .project-dialog) .file-name > div {
-    max-width: 160px;
-  }
-  :where(.project-content, .project-dialog) .file-name strong {
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .file-name small {
-    font-size: 10px;
-    max-width: 160px;
-  }
-  :where(.project-content, .project-dialog) .file-name > .badge,
-  :where(.project-content, .project-dialog) .file-name > svg {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .file-icon {
-    width: 25px;
-    height: 30px;
-  }
-  :where(.project-content, .project-dialog) .file-icon > svg {
-    width: 18px;
-  }
-  :where(.project-content, .project-dialog) .file-table .row-actions {
-    gap: 0;
-  }
-  :where(.project-content, .project-dialog) .file-table .row-actions .icon-btn {
-    width: 25px;
-  }
-  :where(.project-content, .project-dialog) .overview-grid {
-    gap: 20px;
-  }
-  :where(.project-content, .project-dialog) .project-summary-list {
-    padding: 0 17px 12px;
-  }
-  :where(.project-content, .project-dialog) .project-summary-row {
-    gap: 10px;
-  }
-  :where(.project-content, .project-dialog) .project-summary-row strong {
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .project-summary-row > svg {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .project-summary-row .badge {
-    font-size: 10px;
-  }
-  :where(.project-content, .project-dialog) .project-summary-progress {
-    width: 54px;
-  }
-  :where(.project-content, .project-dialog) .workload-list {
-    padding: 0 17px 17px;
-  }
-  :where(.project-content, .project-dialog) .workload-row {
-    grid-template-columns: 100px 1fr 40px;
-    gap: 15px;
-  }
-  :where(.project-content, .project-dialog) .modal-backdrop {
-    padding: 0;
-    align-items: flex-end;
-  }
-  :where(.project-content, .project-dialog) .modal {
-    border-radius: 15px 15px 0 0;
-    max-height: calc(100dvh - 24px);
-    border-bottom: 0;
-    max-width: 100%;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  :where(.project-content, .project-dialog) .modal.wide {
-    max-width: 100%;
-  }
-  :where(.project-content, .project-dialog) .modal-header {
-    padding: 20px 19px 17px;
-    border-radius: 15px 15px 0 0;
-  }
-  :where(.project-content, .project-dialog) .modal-header h2 {
-    font-size: 17px;
-  }
-  :where(.project-content, .project-dialog) .modal-header p {
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .modal-body {
-    padding: 21px 19px;
-  }
-  :where(.project-content, .project-dialog) .modal-footer {
-    padding: 15px 19px;
-    border-radius: 0;
-  }
-  :where(.project-content, .project-dialog) .modal-footer .btn {
-    font-size: 13px;
-    padding: 10px 16px;
-  }
-  :where(.project-content, .project-dialog) .template-options {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-  }
-  :where(.project-content, .project-dialog) .template-option {
-    padding: 15px 13px;
-    gap: 8px;
-  }
-  :where(.project-content, .project-dialog) .template-option strong {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .template-option span {
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .template-preview {
-    font-size: 10px;
-    gap: 6px;
-    padding: 10px;
-  }
-  :where(.project-content, .project-dialog) .form-grid {
-    gap: 0 13px;
-  }
-  :where(.project-content, .project-dialog) .member-checkboxes {
-    gap: 8px;
-  }
-  :where(.project-content, .project-dialog) .member-checkboxes > label {
-    font-size: 12px;
-    padding: 7px 8px;
-  }
-  :where(.project-content, .project-dialog) .task-detail-top {
-    padding: 16px 19px;
-    gap: 6px;
-  }
-  :where(.project-content, .project-dialog) .task-detail-top .badge {
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .task-detail-top .text-link {
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .detail-columns {
-    display: flex;
-    flex-direction: column-reverse;
-  }
-  :where(.project-content, .project-dialog) .detail-aside {
-    border-left: 0;
-    border-bottom: 1px solid #e2e8f0;
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 17px;
-    padding: 19px;
-  }
-  :where(.project-content, .project-dialog) .property {
-    margin: 0;
-  }
-  :where(.project-content, .project-dialog) .property > label {
-    font-size: 11px;
-    margin-bottom: 9px;
-  }
-  :where(.project-content, .project-dialog) .property:nth-child(3) {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .property:nth-child(4) {
-    grid-column: 1/-1;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  :where(.project-content, .project-dialog) .property:nth-child(4) > label {
-    margin: 0;
-  }
-  :where(.project-content, .project-dialog) .property:nth-child(4) > p {
-    margin: 0;
-  }
-  :where(.project-content, .project-dialog) .task-actions {
-    grid-column: 1/-1;
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 0;
-    padding-top: 15px;
-  }
-  :where(.project-content, .project-dialog) .task-actions > .btn {
-    width: auto;
-    flex: 1;
-    font-size: 13px;
-    padding: 8px 11px;
-  }
-  :where(.project-content, .project-dialog) .task-actions > .text-button {
-    font-size: 11px;
-    flex: 1;
-  }
-  :where(.project-content, .project-dialog) .detail-main {
-    padding: 0 19px 22px;
-  }
-  :where(.project-content, .project-dialog) .detail-section-title {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .task-description {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .checklist-item > label {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .detail-section-heading h3 {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .inline-add input {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .comments textarea {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .comment p {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .file-detail-toolbar {
-    padding: 16px 19px;
-    gap: 7px;
-    flex-wrap: wrap;
-  }
-  :where(.project-content, .project-dialog) .file-detail-toolbar > .small {
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .file-detail-toolbar .btn {
-    font-size: 11px;
-    padding: 7px 9px;
-  }
-  :where(.project-content, .project-dialog) .file-detail-tabs {
-    padding: 0 19px;
-    gap: 20px;
-  }
-  :where(.project-content, .project-dialog) .file-detail-tabs > button {
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .file-detail-tabs > button:last-child {
-    margin-left: auto;
-  }
-  :where(.project-content, .project-dialog) .file-preview {
-    padding: 12px;
-    min-height: 400px;
-  }
-  :where(.project-content, .project-dialog) .file-preview iframe {
-    height: 460px;
-  }
-  :where(.project-content, .project-dialog) .version-list {
-    padding: 8px 19px 19px;
-  }
-  :where(.project-content, .project-dialog) .version-row {
-    gap: 11px;
-  }
-  :where(.project-content, .project-dialog) .version-row h3 {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .version-row p {
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .file-detail-toolbar + .info-banner {
-    margin: 0 19px 12px;
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .empty {
-    padding: 38px 18px;
-  }
-  :where(.project-content, .project-dialog) .empty p {
-    font-size: 13px;
-  }
-  :where(.project-content, .project-dialog) .toast {
-    font-size: 13px;
-    padding: 12px 16px;
-    bottom: 85px;
-    width: max-content;
-  }
-  :where(.project-content, .project-dialog) .info-banner {
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .file-detail-tabs ~ .comments {
-    padding: 21px 19px;
-  }
+:where(.project-content, .project-dialog) .stat-card {
+  padding: 20px 24px;
+}
+:where(.project-content, .project-dialog) .stat-card > strong {
+  font-size: 34px;
 }
 @media (prefers-reduced-motion: reduce) {
   :where(.project-content, .project-dialog) *,
@@ -3485,11 +2625,6 @@
   opacity: 0;
   width: 100%;
   cursor: pointer;
-}
-@media (max-width: 800px) {
-  :where(.project-content, .project-dialog) .camera-upload {
-    display: inline-flex;
-  }
 }
 
 :where(.project-content, .project-dialog) .pdf-viewer {
@@ -3560,17 +2695,6 @@
 :where(.project-content, .project-dialog) .pdf-toolbar .icon-btn {
   width: 26px;
   height: 26px;
-}
-@media (max-width: 570px) {
-  :where(.project-content, .project-dialog) .pdf-name {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .pdf-toolbar {
-    justify-content: center;
-  }
-  :where(.project-content, .project-dialog) .pdf-canvas-container {
-    max-height: 470px;
-  }
 }
 :where(.project-content, .project-dialog) .plan-milestone {
   border-top: 1px solid #e8edf4;
@@ -3659,12 +2783,6 @@
   cursor: pointer;
   margin-bottom: 16px;
 }
-@media (max-width: 700px) {
-  :where(.project-content, .project-dialog) .plan-milestone-meta {
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-}
 :where(.project-content, .project-dialog) .checklist-item {
   display: flex;
   align-items: center;
@@ -3691,7 +2809,9 @@
 :where(.project-content, .project-dialog) .library-permission-row:last-child {
   border-bottom: 0;
 }
-:where(.project-content, .project-dialog) .library-permission-row > span:nth-child(2) {
+:where(.project-content, .project-dialog)
+  .library-permission-row
+  > span:nth-child(2) {
   flex: 1;
   min-width: 0;
 }
@@ -3710,15 +2830,6 @@
   gap: 6px;
   margin-left: 12px;
   flex-wrap: wrap;
-}
-@media (max-width: 600px) {
-  :where(.project-content, .project-dialog) .folder-permission {
-    margin-left: 8px;
-    gap: 4px;
-  }
-  :where(.project-content, .project-dialog) .library-permission-row {
-    padding: 9px 10px;
-  }
 }
 
 /* Project chat */
@@ -3909,7 +3020,9 @@
   box-shadow: none;
   font-size: 13px;
 }
-:where(.project-content, .project-dialog) .chat-composer > textarea:focus-visible {
+:where(.project-content, .project-dialog)
+  .chat-composer
+  > textarea:focus-visible {
   outline-offset: 0;
   outline-width: 1px;
 }
@@ -3919,12 +3032,16 @@
   gap: 12px;
   margin-top: 3px;
 }
-:where(.project-content, .project-dialog) .chat-composer-actions > .btn:first-child {
+:where(.project-content, .project-dialog)
+  .chat-composer-actions
+  > .btn:first-child {
   font-size: 12px;
   padding: 8px 6px;
   color: var(--muted);
 }
-:where(.project-content, .project-dialog) .chat-composer-actions > .btn:last-child {
+:where(.project-content, .project-dialog)
+  .chat-composer-actions
+  > .btn:last-child {
   margin-left: auto;
   padding: 8px 18px;
 }
@@ -3933,7 +3050,10 @@
   font-size: 11px;
   color: #98a2b3;
 }
-:where(.project-content, .project-dialog) .chat-composer-actions > .chat-keyboard-hint + .btn {
+:where(.project-content, .project-dialog)
+  .chat-composer-actions
+  > .chat-keyboard-hint
+  + .btn {
   margin-left: 0;
 }
 :where(.project-content, .project-dialog) .chat-attachment-draft {
@@ -4056,71 +3176,6 @@
   color: var(--muted);
   margin-top: 6px;
 }
-@media (pointer: coarse) {
-  :where(.project-content, .project-dialog) .chat-keyboard-hint {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .chat-composer-actions > .chat-keyboard-hint + .btn {
-    margin-left: auto;
-  }
-}
-@media (max-width: 650px) {
-  :where(.project-content, .project-dialog) .chat-header {
-    padding: 13px 14px;
-  }
-  :where(.project-content, .project-dialog) .chat-header > div {
-    gap: 7px;
-  }
-  :where(.project-content, .project-dialog) .chat-header > div > span {
-    font-size: 11px;
-    margin-left: 2px;
-  }
-  :where(.project-content, .project-dialog) .chat-header .text-link {
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .chat-header h2 {
-    font-size: 14px;
-  }
-  :where(.project-content, .project-dialog) .chat-history {
-    padding: 10px 12px 18px;
-    scrollbar-gutter: auto;
-  }
-  :where(.project-content, .project-dialog) .chat-message {
-    gap: 8px;
-    margin-bottom: 18px;
-  }
-  :where(.project-content, .project-dialog) .chat-message-content {
-    max-width: calc(100% - 48px);
-  }
-  :where(.project-content, .project-dialog) .chat-bubble {
-    padding: 9px 12px;
-  }
-  :where(.project-content, .project-dialog) .chat-file {
-    min-width: 0;
-  }
-  :where(.project-content, .project-dialog) .chat-composer {
-    padding: 9px 10px 10px;
-  }
-  :where(.project-content, .project-dialog) .chat-keyboard-hint {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .chat-composer-actions > .chat-keyboard-hint + .btn {
-    margin-left: auto;
-  }
-  :where(.project-content, .project-dialog) .chat-file-picker {
-    padding: 15px;
-  }
-  :where(.project-content, .project-dialog) .chat-file-picker-toolbar {
-    gap: 8px;
-  }
-  :where(.project-content, .project-dialog) .chat-file-picker-toolbar > .btn {
-    font-size: 12px;
-    padding: 10px;
-  }
-  :where(.project-content, .project-dialog) .chat-file-search > svg {
-    display: none;
-  }
-}
 
 /* Project schedule board */
 :where(.project-content, .project-dialog) .project-task-toolbar {
@@ -4132,10 +3187,16 @@
   justify-content: flex-end;
   gap: 8px;
 }
-:where(.project-content, .project-dialog) .project-task-toolbar .search-input > input {
+:where(.project-content, .project-dialog)
+  .project-task-toolbar
+  .search-input
+  > input {
   width: 125px;
 }
-:where(.project-content, .project-dialog) .project-task-toolbar .task-view-switch > button {
+:where(.project-content, .project-dialog)
+  .project-task-toolbar
+  .task-view-switch
+  > button {
   padding: 6px 8px;
 }
 :where(.project-content, .project-dialog) .task-timeline {
@@ -4200,7 +3261,9 @@
   color: #667085;
   border-radius: 4px;
 }
-:where(.project-content, .project-dialog) .timeline-scale button[aria-pressed="true"] {
+:where(.project-content, .project-dialog)
+  .timeline-scale
+  button[aria-pressed="true"] {
   background: white;
   box-shadow: 0 1px 4px #10203016;
   color: var(--accent);
@@ -4456,74 +3519,6 @@
   width: 5px;
   height: 5px;
 }
-@media (max-width: 650px) {
-  :where(.project-content, .project-dialog) .project-task-toolbar > .toolbar-right {
-    justify-content: flex-start;
-    width: 100%;
-  }
-  :where(.project-content, .project-dialog) .project-task-toolbar .search-input {
-    flex: 1;
-    min-width: 130px;
-  }
-  :where(.project-content, .project-dialog) .project-task-toolbar .search-input > input {
-    width: 100%;
-  }
-  :where(.project-content, .project-dialog) .project-task-toolbar .task-view-switch {
-    flex: 1;
-  }
-  :where(.project-content, .project-dialog) .project-task-toolbar .task-view-switch > button {
-    flex: 1;
-  }
-  :where(.project-content, .project-dialog) .project-task-toolbar .toolbar-right > .btn {
-    margin-left: auto;
-  }
-  :where(.project-content, .project-dialog) .timeline-toolbar {
-    padding: 14px 12px 10px;
-    gap: 12px;
-  }
-  :where(.project-content, .project-dialog) .timeline-title {
-    gap: 7px;
-  }
-  :where(.project-content, .project-dialog) .timeline-title h2 {
-    font-size: 14px;
-  }
-  :where(.project-content, .project-dialog) .timeline-title > span {
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .timeline-controls {
-    width: 100%;
-    justify-content: flex-end;
-  }
-  :where(.project-content, .project-dialog) .timeline-scale {
-    margin-right: auto;
-  }
-  :where(.project-content, .project-dialog) .timeline-control-divider {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .timeline-summary {
-    padding: 0 12px 13px;
-    font-size: 10px;
-  }
-  :where(.project-content, .project-dialog) .timeline-summary .progress {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .timeline-scroll {
-    max-height: 60dvh;
-  }
-  :where(.project-content, .project-dialog) .timeline-axis-label {
-    padding: 0 10px;
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .timeline-footer {
-    padding: 11px 12px;
-  }
-  :where(.project-content, .project-dialog) .timeline-footer > span {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .timeline-legend {
-    gap: 12px;
-  }
-}
 :where(.project-content, .project-dialog) .task-timeline.expanded {
   position: fixed;
   inset: 16px;
@@ -4534,26 +3529,31 @@
   background: #fff;
   box-shadow: 0 0 0 100vmax #17203355;
 }
-:where(.project-content, .project-dialog) .task-timeline.expanded .timeline-scroll {
+:where(.project-content, .project-dialog)
+  .task-timeline.expanded
+  .timeline-scroll {
   flex: 1;
   max-height: none;
   min-height: 0;
 }
-:where(.project-content, .project-dialog) .task-timeline.expanded .timeline-toolbar,
-:where(.project-content, .project-dialog) .task-timeline.expanded .timeline-summary,
-:where(.project-content, .project-dialog) .task-timeline.expanded .timeline-footer {
+:where(.project-content, .project-dialog)
+  .task-timeline.expanded
+  .timeline-toolbar,
+:where(.project-content, .project-dialog)
+  .task-timeline.expanded
+  .timeline-summary,
+:where(.project-content, .project-dialog)
+  .task-timeline.expanded
+  .timeline-footer {
   flex-shrink: 0;
 }
 :where(.project-content, .project-dialog) .timeline-expand {
   margin-left: 4px;
 }
-:where(.project-content, .project-dialog) .timeline-task.tiny .timeline-task-dates {
+:where(.project-content, .project-dialog)
+  .timeline-task.tiny
+  .timeline-task-dates {
   display: none;
-}
-@media (max-width: 650px) {
-  :where(.project-content, .project-dialog) .task-timeline.expanded {
-    inset: 8px;
-  }
 }
 
 :where(.project-content, .project-dialog) .timeline-rows {
@@ -4614,7 +3614,9 @@
 :where(.project-content, .project-dialog) .timeline-row-meta .avatar {
   flex-shrink: 0;
 }
-:where(.project-content, .project-dialog) .timeline-row-meta > span:nth-child(2) {
+:where(.project-content, .project-dialog)
+  .timeline-row-meta
+  > span:nth-child(2) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4644,22 +3646,6 @@
   text-align: center;
   color: var(--muted);
   font-size: 12px;
-}
-@media (max-width: 650px) {
-  :where(.project-content, .project-dialog) .timeline-row-label {
-    padding: 10px;
-  }
-  :where(.project-content, .project-dialog) .timeline-row-label > strong {
-    font-size: 11px;
-    line-height: 17px;
-  }
-  :where(.project-content, .project-dialog) .timeline-row-meta {
-    gap: 3px;
-    font-size: 9px;
-  }
-  :where(.project-content, .project-dialog) .timeline-row-meta .avatar {
-    display: none;
-  }
 }
 
 /* Project templates */
@@ -4707,7 +3693,9 @@
   border-radius: 9px;
   flex-shrink: 0;
 }
-:where(.project-content, .project-dialog) .template-category-item > span:nth-child(2) {
+:where(.project-content, .project-dialog)
+  .template-category-item
+  > span:nth-child(2) {
   flex: 1;
   min-width: 0;
 }
@@ -4767,7 +3755,10 @@
   margin: 0;
   min-width: 140px;
 }
-:where(.project-content, .project-dialog) .template-version-toolbar .field > span {
+:where(.project-content, .project-dialog)
+  .template-version-toolbar
+  .field
+  > span {
   display: none;
 }
 :where(.project-content, .project-dialog) .template-version-toolbar time {
@@ -4890,7 +3881,9 @@
   align-items: center;
   min-height: 40px;
 }
-:where(.project-content, .project-dialog) .template-row-actions button:disabled {
+:where(.project-content, .project-dialog)
+  .template-row-actions
+  button:disabled {
   opacity: 0.3;
   cursor: default;
 }
@@ -4905,7 +3898,9 @@
   grid-template-columns: minmax(0, 1fr) 130px;
   gap: 14px;
 }
-:where(.project-content, .project-dialog) .template-task-edit-row .template-row-actions {
+:where(.project-content, .project-dialog)
+  .template-task-edit-row
+  .template-row-actions {
   justify-content: flex-end;
 }
 :where(.project-content, .project-dialog) .template-editor-empty {
@@ -4937,13 +3932,18 @@
   background: #f8fafc;
   margin: 4px 0 22px;
 }
-:where(.project-content, .project-dialog) .project-template-preview > div:first-child {
+:where(.project-content, .project-dialog)
+  .project-template-preview
+  > div:first-child {
   display: flex;
   justify-content: space-between;
   gap: 8px;
   font-size: 13px;
 }
-:where(.project-content, .project-dialog) .project-template-preview > div:first-child > span {
+:where(.project-content, .project-dialog)
+  .project-template-preview
+  > div:first-child
+  > span {
   color: #718096;
 }
 :where(.project-content, .project-dialog) .template-status-pills {
@@ -4963,100 +3963,48 @@
 :where(.project-content, .project-dialog) .project-template-preview li {
   padding: 4px 0;
 }
-@media (max-width: 1000px) {
-  :where(.project-content, .project-dialog) .template-center-layout {
-    grid-template-columns: 230px minmax(0, 1fr);
-    gap: 16px;
-  }
-}
-@media (max-width: 700px) {
-  :where(.project-content, .project-dialog) .template-center-layout {
-    grid-template-columns: 1fr;
-  }
-  :where(.project-content, .project-dialog) .template-category-list {
-    display: flex;
-    overflow-x: auto;
-    align-items: center;
-    gap: 6px;
-    padding: 8px;
-  }
-  :where(.project-content, .project-dialog) .template-category-search {
-    display: none;
-  }
-  :where(.project-content, .project-dialog) .template-category-item {
-    width: auto;
-    min-width: 195px;
-    margin: 0;
-    padding: 12px;
-  }
-  :where(.project-content, .project-dialog) .template-category-item > span:nth-child(2) {
-    min-width: 100px;
-  }
-  :where(.project-content, .project-dialog) .template-version-header {
-    padding: 20px 18px 16px;
-  }
-  :where(.project-content, .project-dialog) .template-version-header h2 {
-    font-size: 21px;
-  }
-  :where(.project-content, .project-dialog) .template-version-toolbar {
-    padding: 0 18px 18px;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  :where(.project-content, .project-dialog) .template-version-toolbar time {
-    width: 100%;
-    margin: 0;
-  }
-  :where(.project-content, .project-dialog) .template-definition {
-    padding: 8px 18px;
-  }
-  :where(.project-content, .project-dialog) .template-version-notes {
-    margin: 14px 18px 0;
-  }
-  :where(.project-content, .project-dialog) .template-version-footer {
-    padding: 18px;
-    flex-wrap: wrap;
-  }
-  :where(.project-content, .project-dialog) .template-status-edit-row {
-    grid-template-columns: minmax(0, 1fr) 105px 52px;
-  }
-  :where(.project-content, .project-dialog) .template-status-edit-row .template-row-actions {
-    grid-column: 1/-1;
-    justify-content: flex-end;
-    min-height: 28px;
-  }
-  :where(.project-content, .project-dialog) .template-status-edit-row .field > span {
-    font-size: 11px;
-  }
-  :where(.project-content, .project-dialog) .template-task-inputs {
-    grid-template-columns: minmax(0, 1fr) 105px;
-  }
-  :where(.project-content, .project-dialog) .template-task-edit-row {
-    padding: 12px;
-  }
-  :where(.project-content, .project-dialog) .template-editor-empty {
-    font-size: 12px;
-  }
-  :where(.project-content, .project-dialog) .template-version-header .btn {
-    font-size: 12px;
-    padding: 9px 11px;
-  }
-}
 
 /* Project-specific composition uses the shared platform components. */
-.project-content .panel, .project-content .project-card, .project-content .stat-card { border-radius: var(--radius-panel); border-color: var(--line); box-shadow: var(--shadow); }
-.project-content .stat-card { padding: 22px; }
-.project-content .panel-title { padding: 20px 24px; }
-.project-content .oa-page-heading p { margin-bottom: 0; }
-.project-content .oa-avatar, .project-dialog .oa-avatar { font-size: 11px; }
-.project-content .avatar-group .oa-avatar { border: 2px solid #fff; margin-left: -5px; }
-.project-content .avatar-group .oa-avatar:first-child { margin-left: 0; }
-.project-dialog .modal-body { padding: 0; overflow: visible; max-height: none; }
-.project-dialog .modal-footer { margin: 22px 0 0; padding: 18px 0 0; border-top: 1px solid var(--line); }
-.project-dialog .oa-field { margin-bottom: 16px; }
-.project-content .oa-page-heading h1 { margin: 0; }
-@media (max-width: 650px) {
- .project-content .today-label { display: none; }
- .project-content .panel-title { padding: 16px; }
- .project-content .stat-card { padding: 17px; }
+.project-content .panel,
+.project-content .project-card,
+.project-content .stat-card {
+  border-radius: var(--radius-panel);
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+}
+.project-content .stat-card {
+  padding: 22px;
+}
+.project-content .panel-title {
+  padding: 20px 24px;
+}
+.project-content .oa-page-heading p {
+  margin-bottom: 0;
+}
+.project-content .oa-avatar,
+.project-dialog .oa-avatar {
+  font-size: 11px;
+}
+.project-content .avatar-group .oa-avatar {
+  border: 2px solid #fff;
+  margin-left: -5px;
+}
+.project-content .avatar-group .oa-avatar:first-child {
+  margin-left: 0;
+}
+.project-dialog .modal-body {
+  padding: 0;
+  overflow: visible;
+  max-height: none;
+}
+.project-dialog .modal-footer {
+  margin: 22px 0 0;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--line);
+}
+.project-dialog .oa-field {
+  margin-bottom: 16px;
+}
+.project-content .oa-page-heading h1 {
+  margin: 0;
 }

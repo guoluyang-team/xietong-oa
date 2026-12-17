@@ -9,9 +9,7 @@ import {
 } from "react";
 import type { Workspace } from "./types";
 import { api } from "./api";
-import { isNative, syncNativeReminders, clearNativeReminders } from "./native";
-import { App as NativeApp } from "@capacitor/app";
-import { LocalNotifications } from "@capacitor/local-notifications";
+import { api as platformApi, onSessionChange } from "../../../packages/web/api";
 import { updateModalStack, type ModalSpec } from "../../../shared/workflow";
 interface Context {
   data: Workspace;
@@ -64,46 +62,40 @@ export function WorkspaceProvider({
     [],
   );
   const refresh = useCallback(async () => {
+    const sequence = ++refreshSequence.current;
     try {
-      const sequence = ++refreshSequence.current;
       const next = await api<Workspace>("/workspace");
-      if (sequence === refreshSequence.current) { setData(next); setAccessError(null); }
+      if (sequence === refreshSequence.current) {
+        setData(next);
+        setAccessError(null);
+      }
     } catch (e) {
-      if ([401, 403].includes((e as any).status)) { setAccessError(e); setModals([]); }
-      else throw e;
+      if (sequence !== refreshSequence.current) return;
+      if ([401, 403].includes((e as any).status)) {
+        setAccessError(e);
+        setModals([]);
+      } else throw e;
     }
   }, [onLogout]);
+  useEffect(() => {
+    setModals([]);
+  }, [data.user.id, data.user.role]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(null), 4500);
     return () => clearTimeout(timer);
   }, [notice]);
   useEffect(() => {
+    const reload = () => void refresh().catch(() => {});
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible")
-        void refresh().catch(() => {});
+      if (document.visibilityState === "visible") reload();
     }, 30000);
-    return () => clearInterval(timer);
-  }, [refresh]);
-  useEffect(() => {
-    if (!isNative) return;
-    void syncNativeReminders(data).catch(console.error);
-  }, [data]);
-  useEffect(() => {
-    if (!isNative) return;
-    const resume = NativeApp.addListener("appStateChange", (state) => {
-      if (state.isActive) void refresh().catch(() => {});
-    });
-    const notification = LocalNotifications.addListener(
-      "localNotificationActionPerformed",
-      (event) => {
-        const taskId = event.notification.extra?.taskId;
-        if (taskId) open({ kind: "task", id: taskId });
-      },
-    );
+    window.addEventListener("focus", reload);
+    const stopWatchingSession = onSessionChange(reload);
     return () => {
-      void resume.then((h) => h.remove());
-      void notification.then((h) => h.remove());
+      clearInterval(timer);
+      window.removeEventListener("focus", reload);
+      stopWatchingSession();
     };
   }, [refresh]);
   const mutate = async (
@@ -121,8 +113,7 @@ export function WorkspaceProvider({
     return value;
   };
   const logout = async () => {
-    await api("/auth/logout", { method: "POST" });
-    await clearNativeReminders().catch(console.error);
+    await platformApi("platform", "/auth/logout", { method: "POST" });
     onLogout();
   };
   return (
@@ -142,7 +133,10 @@ export function WorkspaceProvider({
     >
       {children}
       {notice && (
-        <div className={"toast " + (notice.error ? "error" : "")} role="status">
+        <div
+          className={"oa-toast " + (notice.error ? "oa-toast-error" : "")}
+          role="status"
+        >
           <span>{notice.error ? "!" : "✓"}</span>
           {notice.text}
         </div>

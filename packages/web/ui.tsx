@@ -19,10 +19,8 @@ import {
   LogOut,
   FileText,
 } from "lucide-react";
-import { api, mutate, href, url, native } from "./api";
+import { api, mutate, href, url, onSessionChange } from "./api";
 import { modules, type ModuleId } from "../contracts/modules";
-import { Filesystem, Directory } from "@capacitor/filesystem";
-import { Share } from "@capacitor/share";
 const PdfPreview = lazy(() => import("./PdfPreview"));
 export function Button({
   children,
@@ -90,7 +88,10 @@ export function Avatar({
   size?: number;
 }) {
   return (
-    <span className="oa-avatar" style={{ background: color + "16", color, width: size, height: size }}>
+    <span
+      className="oa-avatar"
+      style={{ background: color + "16", color, width: size, height: size }}
+    >
       {name.slice(-2)}
     </span>
   );
@@ -119,23 +120,37 @@ export function Modal({
     ref.current?.showModal();
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = previous; };
+    return () => {
+      document.body.style.overflow = previous;
+    };
   }, []);
   return (
     <dialog
       ref={ref}
       aria-label={title}
       className={"oa-modal " + (wide ? "wide" : "")}
-      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
       onClick={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) {
           const r = e.currentTarget.getBoundingClientRect();
-          if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) onClose();
+          if (
+            e.clientX < r.left ||
+            e.clientX > r.right ||
+            e.clientY < r.top ||
+            e.clientY > r.bottom
+          )
+            onClose();
         }
       }}
     >
       <header>
-        <div><h2>{title}</h2>{subtitle && <p className="oa-muted">{subtitle}</p>}</div>
+        <div>
+          <h2>{title}</h2>
+          {subtitle && <p className="oa-muted">{subtitle}</p>}
+        </div>
         <button className="oa-icon" aria-label={closeLabel} onClick={onClose}>
           <X size={20} />
         </button>
@@ -149,11 +164,15 @@ export function Form({
   children,
   submit = "保存",
   onCancel,
+  disabled = false,
+  submitDisabled = false,
 }: {
   onSubmit: (f: FormData) => Promise<unknown>;
   children: ReactNode;
   submit?: string;
   onCancel?: () => void;
+  disabled?: boolean;
+  submitDisabled?: boolean;
 }) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -161,7 +180,7 @@ export function Form({
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        if (busy) return;
+        if (busy || disabled || submitDisabled) return;
         setBusy(true);
         setError("");
         try {
@@ -173,7 +192,7 @@ export function Form({
         }
       }}
     >
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy || disabled}>
         {children}
         {error && (
           <div role="alert" className="oa-error">
@@ -186,7 +205,7 @@ export function Form({
               取消
             </Button>
           )}
-          <Button type="submit">
+          <Button type="submit" disabled={submitDisabled}>
             {busy ? <LoaderCircle size={16} className="spin" /> : null}
             {busy ? "正在保存…" : submit}
           </Button>
@@ -209,17 +228,26 @@ export function useModule(module: ModuleId) {
         setError(null);
       }
     } catch (e) {
-      if (seq === sequence.current) setError(e);
+      if (seq === sequence.current) {
+        setError(e);
+        if ([401, 403].includes((e as any).status)) setData(null);
+      }
       throw e;
     }
   }, [module]);
   useEffect(() => {
     void refresh().catch(() => {});
+    const reload = () => void refresh().catch(() => {});
     const t = setInterval(() => {
-      if (document.visibilityState === "visible")
-        void refresh().catch(() => {});
+      if (document.visibilityState === "visible") reload();
     }, 30000);
-    return () => clearInterval(t);
+    window.addEventListener("focus", reload);
+    const stopWatchingSession = onSessionChange(reload);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", reload);
+      stopWatchingSession();
+    };
   }, [refresh]);
   useEffect(() => {
     if (!notice) return;
@@ -259,14 +287,39 @@ export function ModuleFrame({
 }) {
   return (
     <AppShell module={module} user={state.data?.user} notice={state.notice}>
-      <PageHeading title={title || modules[module].name} actions={state.data && !state.error ? actions : null} />
+      <PageHeading
+        title={title || modules[module].name}
+        actions={state.data && !state.error ? actions : null}
+      />
       {state.error ? (
         <div className="oa-service-error" role="alert">
-          <h2>{state.error.status === 401 ? "请先登录" : state.error.status === 403 ? "暂无访问权限" : "暂时无法加载此应用"}</h2>
+          <h2>
+            {state.error.status === 401
+              ? "请先登录"
+              : state.error.status === 403
+                ? "暂无访问权限"
+                : "暂时无法加载此应用"}
+          </h2>
           <p>{state.error.message}</p>
-          {[401, 403].includes(state.error.status) ? <a className="oa-button" href={href()}>返回办公首页</a> : <Button onClick={() => void state.refresh().catch(() => {})}><RefreshCw size={16} />重新加载</Button>}
+          {[401, 403].includes(state.error.status) ? (
+            <a className="oa-button" href={href()}>
+              返回办公首页
+            </a>
+          ) : (
+            <Button onClick={() => void state.refresh().catch(() => {})}>
+              <RefreshCw size={16} />
+              重新加载
+            </Button>
+          )}
         </div>
-      ) : !state.data ? <div className="oa-loading"><LoaderCircle className="spin" />正在加载…</div> : children}
+      ) : !state.data ? (
+        <div className="oa-loading">
+          <LoaderCircle className="spin" />
+          正在加载…
+        </div>
+      ) : (
+        children
+      )}
     </AppShell>
   );
 }
@@ -347,52 +400,15 @@ export function Download({
   name: string;
   children?: ReactNode;
 }) {
-  const [error, setError] = useState("");
   return (
-    <>
-      <a
-        className="oa-text-link"
-        href={url(module, path)}
-        download={name}
-        onClick={async (e) => {
-          if (!native) return;
-          e.preventDefault();
-          try {
-            const r = await fetch(url(module, path), {
-              credentials: "include",
-            });
-            if (!r.ok) throw new Error("下载失败");
-            const blob = await r.blob(),
-              data = await new Promise<string>((resolve, reject) => {
-                const f = new FileReader();
-                f.onload = () => resolve(String(f.result).split(",")[1]);
-                f.onerror = reject;
-                f.readAsDataURL(blob);
-              });
-            const f = await Filesystem.writeFile({
-              path: "oa-" + Date.now() + "-" + name.replace(/[\\/]/g, "_"),
-              data,
-              directory: Directory.Cache,
-            });
-            await Share.share({ title: name, files: [f.uri] });
-          } catch (e) {
-            setError((e as Error).message);
-          }
-        }}
-      >
-        {children || (
-          <>
-            <DownloadIcon />
-            {name}
-          </>
-        )}
-      </a>
-      {error && (
-        <span role="alert" className="oa-error">
-          {error}
-        </span>
+    <a className="oa-text-link" href={url(module, path)} download={name}>
+      {children || (
+        <>
+          <DownloadIcon />
+          {name}
+        </>
       )}
-    </>
+    </a>
   );
 }
 function DownloadIcon() {

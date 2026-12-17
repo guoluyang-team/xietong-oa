@@ -41,9 +41,7 @@ export default function TaskTimeline({
   filtered: boolean;
 }) {
   const { data, open } = useApp();
-  const [scale, setScale] = useState<Scale>(() =>
-    window.matchMedia("(max-width: 650px)").matches ? "month" : "fit",
-  );
+  const [scale, setScale] = useState<Scale>("fit");
   const [expanded, setExpanded] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
@@ -62,8 +60,7 @@ export default function TaskTimeline({
     [project.start_date, project.due_date, allTasks, dateToday],
   );
   const rows = useMemo(() => orderTimelineTasks(tasks), [tasks]);
-  // The small-screen label stays fixed while only the date grid scrolls horizontally.
-  const labelWidth = viewportWidth < 600 ? 152 : 244;
+  const labelWidth = 244;
   const available = Math.max(160, viewportWidth - labelWidth);
   const effectiveRange =
     focusDay === null
