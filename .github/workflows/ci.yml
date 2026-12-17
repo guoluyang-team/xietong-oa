@@ -171,11 +171,11 @@ jobs:
           perl -0pi -e 's/throw Error\("应用启动失败；请查看应用运行日志"\);/throw Error("应用启动失败 exit=" + child.exitCode + " signal=" + child.signalCode + " log=" + require("node:fs").readFileSync(path.join(r.directory, "runtime.log"), "utf8").slice(0, 3000));/' packages/app-worker/runtime.ts
           grep -n '应用启动失败' packages/app-worker/runtime.ts
           npx tsx --test --test-name-pattern='独立源码目录' tests/oa.marketplace.test.ts > "$RUNNER_TEMP/diag-test.log" 2>&1 || true
-          grep -E '^ℹ (tests|pass|fail)' "$RUNNER_TEMP/diag-test.log" || true
-          grep -n -m3 -A30 '应用启动失败' "$RUNNER_TEMP/diag-test.log" | head -90 || true
           git checkout -- packages/app-worker/runtime.ts
-          echo "== sandbox denials"
-          sudo log show --style compact --last 10m --predicate 'sender == "Sandbox" OR eventMessage CONTAINS "deny("' 2>/dev/null | grep -i 'node\|deny' | head -120 || true
+          echo "== test log (tail)"
+          tail -80 "$RUNNER_TEMP/diag-test.log"
+          echo "== node sandbox denials"
+          sudo log show --style compact --last 10m --predicate 'eventMessage CONTAINS "Sandbox: node("' 2>/dev/null | head -60 || true
 
       - run: npm test
         env:
