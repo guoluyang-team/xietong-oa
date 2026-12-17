@@ -60,8 +60,9 @@ jobs:
     env:
       MYSQL_VERSION: 9.7.1
       MYSQL_MD5: 60840ed22f6d15e97fce0b6b5f1cb831
-      MYSQL_HOST: 127.0.0.1
-      MYSQL_PORT: 3307
+      # 注意：不要把 MYSQL_HOST 设在 job 级别。mysql 命令行客户端也会读取这个变量，
+      # 会忽略 --socket 改走 TCP 3306，导致下面的初始化步骤连不上。
+      DB_PORT: 3307
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,13 +94,22 @@ jobs:
           data="$RUNNER_TEMP/mysql-data"
           "$base/bin/mysqld" --no-defaults --initialize-insecure --basedir="$base" --datadir="$data"
           "$base/bin/mysqld" --no-defaults --basedir="$base" --datadir="$data" \
-            --port="$MYSQL_PORT" --bind-address=127.0.0.1 --socket="$RUNNER_TEMP/mysql.sock" \
+            --port="$DB_PORT" --bind-address=127.0.0.1 --socket="$RUNNER_TEMP/mysql.sock" \
             --mysqlx=OFF --skip-log-bin --default-time-zone=+08:00 \
             > "$RUNNER_TEMP/mysqld.log" 2>&1 &
+          # 等待 MySQL 可以连接（最多 60 秒）
+          ready=false
           for _ in $(seq 1 60); do
-            "$base/bin/mysqladmin" -uroot --socket="$RUNNER_TEMP/mysql.sock" ping >/dev/null 2>&1 && break
+            if "$base/bin/mysql" -uroot --socket="$RUNNER_TEMP/mysql.sock" -e "SELECT 1" >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
             sleep 1
           done
+          if [ "$ready" != true ]; then
+            cat "$RUNNER_TEMP/mysqld.log"
+            exit 1
+          fi
           # 每次运行随机生成 root 密码，只保存在本次运行的环境变量里，不进仓库、不进日志。
           password="$(openssl rand -hex 24)"
           echo "::add-mask::$password"
@@ -120,6 +130,8 @@ jobs:
       - run: npm run build
       - run: npm test
         env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: ${{ env.DB_PORT }}
           OA_APP_DB_ADMIN_USER: root
 
       - name: 失败时上传 MySQL 与沙箱日志
