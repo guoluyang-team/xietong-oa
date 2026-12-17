@@ -1,0 +1,42 @@
+{
+  "name": "意见反馈",
+  "description": "改进建议、异常反馈与运维回复",
+  "path": "/feedback/",
+  "color": "#4f46e5",
+  "roles": {
+    "admin": "反馈运维",
+    "member": "使用者"
+  },
+  "id": "feedback",
+  "contract_version": 3,
+  "order": 7,
+  "icon": "MessageSquare",
+  "service_port": 3009,
+  "web_port": 5180,
+  "default_role": "member",
+  "role_help": {
+    "admin": "处理本团队反馈",
+    "member": "提交和跟进本人反馈"
+  },
+  "departure": [
+    {
+      "path": "",
+      "label": "我的反馈",
+      "note": "完成必要沟通；退出后无法查看或补充。"
+    }
+  ],
+  "product_entries": [
+    {
+      "id": "support",
+      "name": "用户反馈",
+      "description": "跨团队处理已提交的反馈及其附件，不授予其他业务访问权",
+      "role": "support",
+      "role_label": "反馈客服"
+    }
+  ],
+  "capabilities": [
+    "directory",
+    "files",
+    "app-directory"
+  ]
+}

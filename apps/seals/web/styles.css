@@ -1,0 +1,192 @@
+.seal-status {
+  display: flex;
+  gap: 28px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+}
+.seal-status button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  padding: 14px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.seal-status button.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+.seal-status span {
+  font-size: 12px;
+  background: var(--surface-muted);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+.seal-title {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+}
+.seal-title small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--subtle);
+}
+.seal-list-panel {
+  --table-viewport-offset: 480px;
+}
+.seal-table td {
+  height: 68px;
+}
+.seal-right {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}
+.seal-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+}
+.seal-detail-head h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+.seal-detail-head span {
+  color: #64748b;
+  font-size: 13px;
+}
+.seal-section {
+  margin: 24px 0;
+  padding-top: 24px;
+  border-top: 1px solid #e9edf3;
+}
+.seal-section h3 {
+  font-size: 15px;
+  margin: 0 0 18px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.seal-section h3 small {
+  font-size: 12px;
+  color: var(--subtle);
+  font-weight: 400;
+}
+.seal-info-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px 28px;
+  margin: 0 0 26px;
+}
+.seal-info dt {
+  font-size: 12px;
+  color: #64748b;
+  margin-bottom: 8px;
+}
+.seal-info dd {
+  font-size: 14px;
+  margin: 0;
+  color: #24354c;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.seal-files {
+  display: grid;
+  gap: 10px;
+}
+.seal-file {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 13px 16px;
+  background: #f8fafc;
+  border: 1px solid #e8edf4;
+  border-radius: 8px;
+  color: #64748b;
+}
+.seal-file > span,
+.seal-file > .oa-text-link {
+  max-width: 460px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.seal-file small {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--subtle);
+}
+.seal-file-empty {
+  padding: 20px;
+  border: 1px dashed #dbe3ee;
+  border-radius: 8px;
+  color: var(--subtle);
+}
+.seal-picker {
+  margin: 16px 0 24px;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.seal-picker .seal-file {
+  width: 100%;
+}
+.seal-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.seal-form-grid .wide {
+  grid-column: 1/-1;
+}
+.seal-return {
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  padding: 16px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.seal-return p {
+  margin-bottom: 0;
+}
+.seal-history > div {
+  display: grid;
+  grid-template-columns: 12px 1fr 90px 140px;
+  gap: 12px;
+  font-size: 13px;
+  padding: 12px 0;
+  align-items: center;
+}
+.seal-history p {
+  grid-column: 2/-1;
+  color: #64748b;
+  margin: 0;
+  white-space: pre-wrap;
+}
+.seal-history time,
+.seal-history span {
+  color: var(--subtle);
+}
+.seal-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #be185d;
+}
+.seal-action-context {
+  display: grid;
+  gap: 8px;
+  background: #f8fafc;
+  border: 1px solid #e8edf4;
+  padding: 18px;
+  border-radius: 10px;
+  margin-bottom: 24px;
+}
+.seal-action-context span {
+  font-size: 13px;
+  color: #64748b;
+}
