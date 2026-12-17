@@ -1,30 +1,25 @@
-import { envName } from "../packages/contracts/modules.ts";
+import dotenv from "dotenv";
 import "dotenv/config";
+import mysql from "mysql2/promise";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
+  openSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
-  readdirSync,
-  openSync,
 } from "node:fs";
 import path from "node:path";
-import { spawn, execFileSync, type ChildProcess } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
-import mysql from "mysql2/promise";
-import dotenv from "dotenv";
-// @ts-expect-error development-only object-store emulator has no declarations
-import S3rver from "s3rver";
 const root = process.cwd(),
   runtime = path.join(root, ".runtime");
 mkdirSync(runtime, { recursive: true });
 if (!existsSync(".env")) writeFileSync(".env", readFileSync(".env.example"));
 dotenv.config({ override: true, quiet: true });
 const children: ChildProcess[] = [];
-let objectServer: any;
 async function cleanup() {
   for (const child of children) child.kill("SIGTERM");
-  if (objectServer) await objectServer.close().catch(() => {});
 }
 process.on("SIGINT", () => void cleanup().finally(() => process.exit()));
 process.on("SIGTERM", () => void cleanup().finally(() => process.exit()));
@@ -130,68 +125,59 @@ if (!available) {
     );
   await rootConnection.end();
 }
-if (process.env.STORAGE_DRIVER === "s3") {
-  const dir = path.join(runtime, "objects");
-  mkdirSync(dir, { recursive: true });
-  objectServer = new S3rver({
-    port: 4569,
-    address: "127.0.0.1",
-    silent: true,
-    directory: dir,
-  });
-  await objectServer.run();
-}
 
-const { provision, migrate, services } = await import("./oa-database.ts");
+const { provision, migrate } = await import("./oa-database.ts");
 await provision();
-for (const service of services) await migrate(service);
-const { initStorage } = await import("../packages/server/storage.ts");
-await initStorage();
-const { seed } = await import("./oa-seed.ts");
-if (process.env.SEED_DEMO === "true") await seed();
-function serviceEnv(name: string) {
+await migrate("platform");
+process.env.APP_ORIGIN ||= "http://localhost:5173";
+process.env.OA_PLATFORM_URL ||= "http://127.0.0.1:3002";
+process.env.OA_GATEWAY_URL = process.env.APP_ORIGIN;
+process.env.OA_APP_EDGE_PORT ||= "3010";
+process.env.OA_APP_RUNTIME_DRIVER ||=
+  process.platform === "darwin" ? "seatbelt" : "docker";
+process.env.SERVE_WEB = "true";
+function launch(script: string, port?: string) {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     DOTENV_CONFIG_PATH: "/dev/null",
+    ...(port ? { PORT: port } : {}),
   };
-  for (const key of Object.keys(env))
-    if (
-      key.startsWith("OA_") &&
-      (key.includes("_DB_") || key.endsWith("_SERVICE_KEY")) &&
-      !key.startsWith("OA_" + envName(name) + "_") &&
-      !(name === "platform" && key.endsWith("_SERVICE_KEY"))
-    )
-      delete env[key];
-  delete env.MYSQL_ROOT_PASSWORD;
-  delete env.MYSQL_PASSWORD;
-  delete env.MYSQL_USER;
-  delete env.MYSQL_DATABASE;
-  delete env.DEMO_PASSWORD;
-  return env;
-}
-for (const [i, name] of services.entries()) {
-  const child = spawn(
-    process.execPath,
-    ["--watch", "--import", "tsx", `apps/${name}/server/index.ts`],
-    { stdio: "inherit", env: { ...serviceEnv(name), PORT: String(3002 + i) } },
-  );
+  if (script !== "scripts/oa-app-worker.ts") {
+    delete env.MYSQL_ROOT_PASSWORD;
+    delete env.OA_APP_DB_ADMIN_PASSWORD;
+  }
+  const child = spawn(process.execPath, ["--import", "tsx", script], {
+    stdio: "inherit",
+    env,
+  });
   children.push(child);
-  const web = spawn(
-    process.execPath,
-    ["node_modules/vite/bin/vite.js", "--config", "vite.config.ts"],
-    { stdio: "inherit", env: { ...serviceEnv("web"), OA_MODULE: name } },
-  );
-  children.push(web);
-}
-children.push(
-  spawn(
-    process.execPath,
-    ["--watch", "--import", "tsx", "apps/gateway/index.ts"],
-    { stdio: "inherit", env: { ...serviceEnv("gateway"), PORT: "3001" } },
-  ),
-);
-for (const child of children)
-  child.on("exit", (code) => {
+  child.once("exit", (code) => {
     if (code) void cleanup().finally(() => process.exit(code));
   });
-console.log("协同办公系统开发环境：http://localhost:5173");
+  return child;
+}
+launch("apps/platform/server/index.ts", "3002");
+launch(
+  "apps/gateway/index.ts",
+  String(new URL(process.env.APP_ORIGIN).port || "5173"),
+);
+async function healthy(url: string) {
+  for (let n = 0; n < 60; n++) {
+    try {
+      if ((await fetch(url + "/health")).ok) return;
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw Error("服务未启动：" + url);
+}
+await healthy(process.env.OA_PLATFORM_URL);
+launch("scripts/oa-app-worker.ts");
+if (process.env.SEED_DEMO === "true") {
+  const { seedMarketplaceDemo } = await import("./oa-market-demo.ts");
+  await seedMarketplaceDemo();
+}
+console.log(
+  "协同办公开发环境：" +
+    process.env.APP_ORIGIN +
+    "；应用通过市场发布与安装，修改源码后发布新版本。",
+);

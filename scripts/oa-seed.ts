@@ -1,9 +1,14 @@
-import { fileURLToPath } from "node:url";
+import { moduleIds, modules } from "../packages/server/module-registry.ts";
 import "dotenv/config";
-import bcrypt from "bcryptjs";
-import { createDatabase } from "../packages/server/db.ts";
+import { fileURLToPath } from "node:url";
 import { id, localDay } from "../packages/server/core.ts";
+import { createDatabase } from "../packages/server/db.ts";
 import { putObject } from "../packages/server/storage.ts";
+import {
+  inTeam,
+  teamObjectKey,
+  validTeamId,
+} from "../packages/server/team-context.ts";
 import { libraryDocuments, noticeExamples } from "./oa-demo-content.ts";
 
 function dayOffset(days: number) {
@@ -11,87 +16,28 @@ function dayOffset(days: number) {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
-export async function seed(
-  targets = ["project", "library", "notices", "finance", "task-center"],
-) {
+async function seedInTeam(teamId: string, targets = moduleIds) {
   const selected = new Set(targets);
+  if (targets.some((id) => !modules[id])) throw Error("只能初始化已安装应用");
   if (process.env.NODE_ENV === "production")
     throw new Error("生产环境禁止加载示例数据");
-  const password = process.env.DEMO_PASSWORD;
-  if (!password || password.length < 10)
-    throw new Error("设置至少 10 位的 DEMO_PASSWORD");
+  if(targets.length !== 1 || !process.env.OA_APP_INSTALLATION_ID || process.env.OA_APP_TEAM_ID !== teamId)
+    throw new Error("示例初始化必须显式指定一个已安装的应用实例");
   const dbs = Object.fromEntries(
-    ["platform", "project", "library", "notices", "finance", "task-center"].map(
-      (n) => [n, createDatabase(n)],
-    ),
+    [...new Set(["platform", ...selected])].map((n) => [n, createDatabase(n)]),
   );
   try {
     const platform = dbs.platform;
-    if (!(await platform.one("SELECT id FROM users LIMIT 1"))) {
-      const hash = await bcrypt.hash(password, 12);
-      const names = [
-        "林予安",
-        "陈思远",
-        "许知夏",
-        "周启明",
-        "陆可欣",
-        "沈亦舟",
-      ];
-      const titles = [
-        "平台管理员",
-        "技术总监",
-        "研发工程师",
-        "财务专员",
-        "行政专员",
-        "技术工程师",
-      ];
-      for (let i = 0; i < names.length; i++) {
-        const uid = id();
-        await platform.run(
-          "INSERT INTO users(id,name,email,password_hash,role,title,color) VALUES(?,?,?,?,?,?,?)",
-          [
-            uid,
-            names[i],
-            i ? "member" + i + "@projectflow.local" : "admin@projectflow.local",
-            hash,
-            i ? "member" : "admin",
-            titles[i],
-            ["#2563eb", "#7c3aed", "#059669", "#d97706", "#0891b2", "#db2777"][
-              i
-            ],
-          ],
-        );
-        for (const module of [
-          "project",
-          "library",
-          "notices",
-          "finance",
-          "task-center",
-        ]) {
-          const role =
-            i === 0
-              ? "admin"
-              : module === "project" && i === 1
-                ? "manager"
-                : module === "finance" && i === 1
-                  ? "admin"
-                  : module === "finance" && i === 3
-                    ? "accountant"
-                    : module === "notices" && i === 4
-                      ? "publisher"
-                      : "member";
-          await platform.run(
-            "INSERT INTO module_grants(user_id,module_id,role) VALUES(?,?,?)",
-            [uid, module, role],
-          );
-        }
-      }
-    }
-    const users = await platform.rows("SELECT * FROM users ORDER BY email"),
-      admin = users.find((u) => u.role === "admin"),
-      reviewer = users.find((u) => u.email === "member1@projectflow.local"),
-      engineer = users.find((u) => u.email === "member2@projectflow.local"),
-      accountant = users.find((u) => u.email === "member3@projectflow.local");
+    const users = await platform.rows(
+        "SELECT * FROM users WHERE email IN ('admin@projectflow.local','member1@projectflow.local','member2@projectflow.local','member3@projectflow.local','member4@projectflow.local','member5@projectflow.local') ORDER BY email",
+      ),
+      admin = { ...users[0], role: "admin" },
+      reviewer = users[1],
+      engineer = users[2],
+      accountant = users[3];
+    if(users.length !== 6) throw new Error("请先创建开发示例账号");
+    const installed = await platform.one("SELECT 1 FROM app_installations WHERE id=? AND team_id=? AND state='ready'",[process.env.OA_APP_INSTALLATION_ID,teamId]);
+    if(!installed) throw new Error("只能初始化已安装且正在运行的应用实例");
     const project = dbs.project;
     if (
       selected.has("project") &&
@@ -194,7 +140,7 @@ export async function seed(
         for (const name of ["实施方案.md", "工作进度清单.txt"]) {
           const fileId = id(),
             vid = id(),
-            key = `projects/${pid}/${fileId}/${vid}/${name}`,
+            key = teamObjectKey("project", `${pid}/${fileId}/${vid}/${name}`),
             body = Buffer.from(
               `# ${name.split(".")[0]}\n\n项目：${projectName}\n\n目标：明确实施范围、任务分工与验收要求。\n\n1. 确认需求与技术方案。\n2. 按计划实施并整理过程资料。\n3. 完成检查后提交验收。\n`,
             );
@@ -220,7 +166,19 @@ export async function seed(
       selected.has("library") &&
       !(await library.one("SELECT id FROM folders LIMIT 1"))
     )
-      for (const folder of libraryDocuments) {
+      for (const folder of [
+        ...libraryDocuments,
+        ...["采购合同", "销售合同", "其他材料"].map((folder) => ({
+          folder,
+          restricted: false,
+          files: [
+            {
+              name: folder + "示例.txt",
+              body: folder + "资料，由成员独立上传和维护。",
+            },
+          ],
+        })),
+      ]) {
         const fid = id();
         await library.run(
           "INSERT INTO folders(id,name,restricted,created_by) VALUES(?,?,?,?)",
@@ -233,7 +191,10 @@ export async function seed(
         for (const document of folder.files) {
           const file = id(),
             version = id(),
-            key = `library/${file}/${version}/${document.name}`,
+            key = teamObjectKey(
+              "library",
+              `${file}/${version}/${document.name}`,
+            ),
             content = Buffer.from(document.body + "\n");
           await putObject(key, content, "text/plain");
           await library.run(
@@ -310,6 +271,40 @@ export async function seed(
         reviewer: reviewer.id,
         accountant: accountant.id,
       });
+    const applicants = [
+      engineer,
+      users.find((u) => u.email === "member5@projectflow.local"),
+    ];
+    if (selected.has("feedback")) {
+      const { seedFeedback } = await import("./oa-feedback-seed.ts");
+      await seedFeedback(
+        dbs.feedback,
+        applicants,
+        admin,
+        (await platform.one("SELECT name,code FROM teams WHERE id=?", [
+          teamId,
+        ]))!,
+      );
+    }
+    if (selected.has("seals")) {
+      const { seedSealScenarios } = await import("./oa-seal-scenarios.ts");
+      await seedSealScenarios(dbs.seals, {
+        applicants: [engineer, accountant, applicants[1]],
+        reviewers: [reviewer, admin],
+        operator: users.find((u) => u.email === "member4@projectflow.local"),
+      });
+    }
+    if (selected.has("finance")) {
+      const { seedPaymentScenarios } =
+        await import("./oa-payment-scenarios.ts");
+      await seedPaymentScenarios(dbs.finance, {
+        applicants,
+        accountant,
+        categories: await dbs.finance.rows(
+          "SELECT id,name FROM categories WHERE active=1",
+        ),
+      });
+    }
     const taskCenter = dbs["task-center"];
     if (
       selected.has("task-center") &&
@@ -354,11 +349,12 @@ export async function seed(
             : null,
           completedAt = status === "done" ? dayOffset(-1) + " 16:00:00" : null;
         await taskCenter.run(
-          "INSERT INTO tasks(id,code,title,description,creator_id,owner_id,reviewer_id,status,priority,start_date,due_date,submitted_at,completed_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO tasks(id,code,title,project_name,description,creator_id,owner_id,reviewer_id,status,priority,start_date,due_date,submitted_at,completed_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
           [
             tid,
             `RW-${localDay().slice(0, 4)}-${String(i + 1).padStart(3, "0")}`,
             titles[i],
+            ["研发样机试制", "实验室设备更新", "", "华东客户现场交付"][i % 4],
             "完成所列工作事项，整理执行结果，由验收人核对确认。",
             creator.id,
             owner.id,
@@ -390,7 +386,7 @@ export async function seed(
         ]) {
           const aid = id(),
             name = purpose === "requirement" ? "工作要求.txt" : "执行结果.txt",
-            key = `task-center/${tid}/${aid}/${name}`,
+            key = teamObjectKey("task-center", `${tid}/${aid}/${name}`),
             body = Buffer.from(
               purpose === "requirement"
                 ? `任务：${titles[i]}\n\n1. 确认范围与要求。\n2. 完成检查清单，整理结果。\n3. 提交验收人确认。\n`
@@ -483,13 +479,24 @@ export async function seed(
   }
 }
 
+export async function seed(
+  targets?: string[],
+  teamId = process.env.OA_SEED_TEAM_ID,
+) {
+  if (!validTeamId(teamId)) throw new Error("必须显式指定 OA_SEED_TEAM_ID");
+  return inTeam({ teamId, actorId: "demo-seed" }, () =>
+    seedInTeam(teamId, targets),
+  );
+}
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { initStorage } = await import("../packages/server/storage.ts");
   await initStorage();
   try {
-    await seed();
+    await seed(process.argv.slice(2));
   } finally {
-    const { pool } = await import("../apps/project/server/db.ts");
-    await pool.end();
+    if (process.argv.slice(2).includes("project")) {
+      const { pool } = await import("../apps/project/server/db.ts");
+      await pool.end();
+    }
   }
 }
