@@ -1,0 +1,35 @@
+{
+  "name": "印鉴申请",
+  "description": "采购合同、销售合同与材料用印",
+  "path": "/seals/",
+  "color": "#be185d",
+  "roles": {
+    "admin": "审核人",
+    "operator": "行政人员",
+    "member": "申请人"
+  },
+  "id": "seals",
+  "contract_version": 3,
+  "order": 6,
+  "icon": "Stamp",
+  "service_port": 3008,
+  "web_port": 5179,
+  "default_role": "member",
+  "role_help": {
+    "admin": "可提交本人申请，审核用印申请，允许审核本人申请。",
+    "operator": "可提交本人申请，办理用印和上传扫描件，也可办理本人申请。",
+    "member": "提交和管理本人申请，确认签章扫描件。"
+  },
+  "departure": [
+    {
+      "path": "?scope=mine",
+      "label": "我的印鉴申请",
+      "note": "完成扫描件确认；本人确认不能代办。"
+    }
+  ],
+  "product_entries": [],
+  "capabilities": [
+    "directory",
+    "files"
+  ]
+}
