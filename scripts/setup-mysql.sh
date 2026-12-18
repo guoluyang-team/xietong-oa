@@ -7,7 +7,8 @@ if [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
 fi
 mkdir -p .runtime
 if [ ! -x .runtime/mysql-9.7.1-macos15-arm64/bin/mysqld ]; then
-  curl -fL --retry 2 https://cdn.mysql.com/Downloads/MySQL-9.7/mysql-9.7.1-macos15-arm64.tar.gz -o .runtime/mysql.tar.gz
+  # 新版本发布后，MySQL 会把旧版本从 Downloads 移到 archives；archives 地址长期有效，与 CI 使用同一地址。
+  curl -fL --retry 2 https://cdn.mysql.com/archives/mysql-9.7/mysql-9.7.1-macos15-arm64.tar.gz -o .runtime/mysql.tar.gz
   test "$(md5 -q .runtime/mysql.tar.gz)" = 60840ed22f6d15e97fce0b6b5f1cb831
   tar -xzf .runtime/mysql.tar.gz -C .runtime
 fi
