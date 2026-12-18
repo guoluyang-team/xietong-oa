@@ -16,7 +16,12 @@ router.get("/teams", async (req, res) => {
     { module } = z
       .object({ module: z.string().max(64).default("") })
       .parse(req.query);
-  if (module) assert(await one("SELECT 1 FROM marketplace_apps WHERE id=?",[module]), "应用不存在", 400);
+  if (module)
+    assert(
+      await one("SELECT 1 FROM marketplace_apps WHERE id=?", [module]),
+      "应用不存在",
+      400,
+    );
   const params: any[] = [`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`];
   if (module) params.push(module);
   const data = await paged(
@@ -39,10 +44,12 @@ router.get("/teams", async (req, res) => {
         .map((m) => ({
           id: m.module_id,
           name: m.manifest.name,
-          adjusting: m.state!=="ready",
+          adjusting: m.state !== "ready",
         })),
     })),
-    catalog: await rows("SELECT id,name FROM marketplace_apps ORDER BY name,id"),
+    catalog: await rows(
+      "SELECT id,name FROM marketplace_apps ORDER BY name,id",
+    ),
   });
 });
 router.get("/teams/:id", async (req, res) => {
@@ -64,11 +71,10 @@ router.get("/teams/:id", async (req, res) => {
   );
   res.json({
     team,
-    applications: apps
-      .map((m) => ({
-        name: m.manifest.name,
-        adjusting: m.state!=="ready",
-        updated_at: m.updated_at,
-      })),
+    applications: apps.map((m) => ({
+      name: m.manifest.name,
+      adjusting: m.state !== "ready",
+      updated_at: m.updated_at,
+    })),
   });
 });

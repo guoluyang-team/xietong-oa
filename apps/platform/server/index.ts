@@ -30,7 +30,7 @@ app.use(prefix, authenticate, (_req, res, next) => {
   next();
 });
 app.get(prefix + "/bootstrap", async (_req, res) => {
-  const productCapabilities=await productCapabilityCatalog();
+  const productCapabilities = await productCapabilityCatalog();
   const operator = res.locals.user.account_type === "operator";
   const capabilities = operator
     ? (

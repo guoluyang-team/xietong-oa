@@ -33,7 +33,7 @@ import { one, rows, run, transaction, type DB } from "./db.ts";
 export const app = createHttpApp(),
   base = "/api/library/v1/teams/:teamId";
 const admin = () => identity().role === "admin";
-exposeTelemetry(app,"library",release.version,()=>one("SELECT 1"),true);
+exposeTelemetry(app, "library", release.version, () => one("SELECT 1"), true);
 app.get("/health", async (_req, res) => {
   await one("SELECT 1");
   res.json({
@@ -425,11 +425,12 @@ app.get(base + "/files/:id/content", async (req, res) => {
   );
 });
 finishHttp(app);
-if (process.argv[1] === fileURLToPath(import.meta.url)) void (async () => {
-  await initStorage();
-  app.listen(
-    Number(process.env.PORT || 3004),
-    process.env.HOST || "127.0.0.1",
-    () => console.log("资料中心服务已启动"),
-  );
-})();
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  void (async () => {
+    await initStorage();
+    app.listen(
+      Number(process.env.PORT || 3004),
+      process.env.HOST || "127.0.0.1",
+      () => console.log("资料中心服务已启动"),
+    );
+  })();

@@ -28,12 +28,23 @@ export const contentType = (name: string) =>
     ".pptx":
       "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   })[path.extname(name).toLowerCase()] || "application/octet-stream";
-export async function makePreview(key:string,name:string,buffer:Buffer) {
-  const extension=path.extname(name).toLowerCase();
-  if(![".doc",".docx",".xls",".xlsx",".ppt",".pptx"].includes(extension))return null;
-  const response=await brokerRequest("POST","/preview?extension="+encodeURIComponent(extension),buffer,{"Content-Type":"application/octet-stream"});
-  if(response.status!==200){console.error("Office 预览暂不可用");return null;}
-  const previewKey=key+".preview.pdf";await putObject(previewKey,response.body,"application/pdf");return previewKey;
+export async function makePreview(key: string, name: string, buffer: Buffer) {
+  const extension = path.extname(name).toLowerCase();
+  if (![".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx"].includes(extension))
+    return null;
+  const response = await brokerRequest(
+    "POST",
+    "/preview?extension=" + encodeURIComponent(extension),
+    buffer,
+    { "Content-Type": "application/octet-stream" },
+  );
+  if (response.status !== 200) {
+    console.error("Office 预览暂不可用");
+    return null;
+  }
+  const previewKey = key + ".preview.pdf";
+  await putObject(previewKey, response.body, "application/pdf");
+  return previewKey;
 }
 
 export const upload = multer({

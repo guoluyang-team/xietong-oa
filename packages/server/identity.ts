@@ -58,14 +58,45 @@ export function authenticate(
       );
     }
     if (process.env.OA_APP_INSTALLATION_ID) {
-      assert(!teamId || teamId === process.env.OA_APP_TEAM_ID, "不能访问其他团队的安装", 403);
-      const response = await brokerRequest("POST", "/identity", Buffer.from(JSON.stringify({token:req.headers["x-oa-app-token"] || ""})), {"Content-Type":"application/json"});
+      assert(
+        !teamId || teamId === process.env.OA_APP_TEAM_ID,
+        "不能访问其他团队的安装",
+        403,
+      );
+      const response = await brokerRequest(
+        "POST",
+        "/identity",
+        Buffer.from(
+          JSON.stringify({ token: req.headers["x-oa-app-token"] || "" }),
+        ),
+        { "Content-Type": "application/json" },
+      );
       const result = JSON.parse(response.body.toString());
-      assert(response.status===200, result.error || "应用身份无效", response.status);
-      assert(result.manifest.runtime.api_key===module && result.product_access===(productEntry || undefined),"应用身份范围不一致",403);
-      res.locals.user=result.user; res.locals.users=result.users;res.locals.moduleRevision=result.module_revision;
-      if(productEntry)scope.run(result,()=>next());
-      else inTeam({teamId:result.team_id,actorId:result.user.id,module,moduleRevision:result.module_revision},()=>scope.run(result,()=>next()));
+      assert(
+        response.status === 200,
+        result.error || "应用身份无效",
+        response.status,
+      );
+      assert(
+        result.manifest.runtime.api_key === module &&
+          result.product_access === (productEntry || undefined),
+        "应用身份范围不一致",
+        403,
+      );
+      res.locals.user = result.user;
+      res.locals.users = result.users;
+      res.locals.moduleRevision = result.module_revision;
+      if (productEntry) scope.run(result, () => next());
+      else
+        inTeam(
+          {
+            teamId: result.team_id,
+            actorId: result.user.id,
+            module,
+            moduleRevision: result.module_revision,
+          },
+          () => scope.run(result, () => next()),
+        );
       return;
     }
     throw new HttpError(503, "应用必须通过已安装的隔离运行环境启动");

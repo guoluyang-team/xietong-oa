@@ -54,9 +54,7 @@ supportRouter.get("/feedback", async (req, res) => {
     !q.scope || Object.hasOwn(feedbackScopes(identityApplications()), q.scope),
     "范围无效",
   );
-  const conditions = [
-      "f.team_id=?",
-    ],
+  const conditions = ["f.team_id=?"],
     values: any[] = [process.env.OA_APP_TEAM_ID];
   if (q.team) {
     conditions.push("(LOCATE(?,f.team_name)>0 OR f.team_code=?)");

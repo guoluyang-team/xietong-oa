@@ -411,7 +411,7 @@ export function Form({
     if (recovery.restored) {
       pageDirty.current = true;
       dialog?.markDirty(formId);
-      publishFormState(formId,true,submitting.current);
+      publishFormState(formId, true, submitting.current);
     }
   }, [recovery.restored, formId, dialog?.markDirty]);
   useEffect(() => {
@@ -452,7 +452,7 @@ export function Form({
       onChange={() => {
         pageDirty.current = true;
         recovery.changed();
-        publishFormState(formId,true,submitting.current);
+        publishFormState(formId, true, submitting.current);
       }}
       onSubmit={async (e) => {
         e.preventDefault();
@@ -481,7 +481,7 @@ export function Form({
           return;
         }
         submitting.current = true;
-        publishFormState(formId,pageDirty.current,true);
+        publishFormState(formId, pageDirty.current, true);
         setBusy(true);
         setUploads([]);
         setError("");
@@ -501,7 +501,7 @@ export function Form({
         } finally {
           submitting.current = false;
           setBusy(false);
-          publishFormState(formId,pageDirty.current,false);
+          publishFormState(formId, pageDirty.current, false);
         }
       }}
     >

@@ -13,7 +13,9 @@ import path from "node:path";
 const modules = ["platform", "team"];
 const module = process.argv[2];
 if (!module || !modules.includes(module))
-  throw new Error("用法：npm run web:publish -- platform 或 team；业务应用通过市场发布");
+  throw new Error(
+    "用法：npm run web:publish -- platform 或 team；业务应用通过市场发布",
+  );
 const source = path.resolve(
   process.env.OA_WEB_BUILD_ROOT || "dist/web",
   module,

@@ -35,11 +35,12 @@ app.use(
   chatRouter,
 );
 finishHttp(app);
-if (process.argv[1] === fileURLToPath(import.meta.url)) void (async () => {
-  await initStorage();
-  app.listen(
-    Number(process.env.PORT || 3003),
-    process.env.HOST || "127.0.0.1",
-    () => console.log("项目管理服务已启动"),
-  );
-})();
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  void (async () => {
+    await initStorage();
+    app.listen(
+      Number(process.env.PORT || 3003),
+      process.env.HOST || "127.0.0.1",
+      () => console.log("项目管理服务已启动"),
+    );
+  })();

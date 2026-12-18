@@ -713,11 +713,12 @@ app.use("/api/feedback/v1/support/teams/:teamId", supportTeamRouter, router);
 app.use("/api/feedback/v1/support", supportRouter);
 app.use("/api/feedback/v1/teams/:teamId", authenticate("feedback"), router);
 finishHttp(app);
-if (process.argv[1] === fileURLToPath(import.meta.url)) void (async () => {
-  await initStorage();
-  app.listen(
-    Number(process.env.PORT || 3009),
-    process.env.HOST || "127.0.0.1",
-    () => console.log("意见反馈服务已启动"),
-  );
-})();
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  void (async () => {
+    await initStorage();
+    app.listen(
+      Number(process.env.PORT || 3009),
+      process.env.HOST || "127.0.0.1",
+      () => console.log("意见反馈服务已启动"),
+    );
+  })();

@@ -23,7 +23,16 @@ export function createDatabase(module: string) {
     return value;
   };
   const pool = mysql.createPool({
-    ...(process.env.MYSQL_SOCKET ? { socketPath: process.env.MYSQL_SOCKET, authPlugins: { caching_sha2_password: authPlugins.caching_sha2_password({ overrideIsSecure: false }) } } : {}),
+    ...(process.env.MYSQL_SOCKET
+      ? {
+          socketPath: process.env.MYSQL_SOCKET,
+          authPlugins: {
+            caching_sha2_password: authPlugins.caching_sha2_password({
+              overrideIsSecure: false,
+            }),
+          },
+        }
+      : {}),
     host: process.env.MYSQL_HOST || "127.0.0.1",
     port: Number(process.env.MYSQL_PORT || 3307),
     user: required("USER"),

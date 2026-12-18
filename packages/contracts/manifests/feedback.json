@@ -34,9 +34,5 @@
       "role_label": "反馈客服"
     }
   ],
-  "capabilities": [
-    "directory",
-    "files",
-    "app-directory"
-  ]
+  "capabilities": ["directory", "files", "app-directory"]
 }
