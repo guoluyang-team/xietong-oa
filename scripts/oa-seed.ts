@@ -21,7 +21,11 @@ async function seedInTeam(teamId: string, targets = moduleIds) {
   if (targets.some((id) => !modules[id])) throw Error("只能初始化已安装应用");
   if (process.env.NODE_ENV === "production")
     throw new Error("生产环境禁止加载示例数据");
-  if(targets.length !== 1 || !process.env.OA_APP_INSTALLATION_ID || process.env.OA_APP_TEAM_ID !== teamId)
+  if (
+    targets.length !== 1 ||
+    !process.env.OA_APP_INSTALLATION_ID ||
+    process.env.OA_APP_TEAM_ID !== teamId
+  )
     throw new Error("示例初始化必须显式指定一个已安装的应用实例");
   const dbs = Object.fromEntries(
     [...new Set(["platform", ...selected])].map((n) => [n, createDatabase(n)]),
@@ -35,9 +39,12 @@ async function seedInTeam(teamId: string, targets = moduleIds) {
       reviewer = users[1],
       engineer = users[2],
       accountant = users[3];
-    if(users.length !== 6) throw new Error("请先创建开发示例账号");
-    const installed = await platform.one("SELECT 1 FROM app_installations WHERE id=? AND team_id=? AND state='ready'",[process.env.OA_APP_INSTALLATION_ID,teamId]);
-    if(!installed) throw new Error("只能初始化已安装且正在运行的应用实例");
+    if (users.length !== 6) throw new Error("请先创建开发示例账号");
+    const installed = await platform.one(
+      "SELECT 1 FROM app_installations WHERE id=? AND team_id=? AND state='ready'",
+      [process.env.OA_APP_INSTALLATION_ID, teamId],
+    );
+    if (!installed) throw new Error("只能初始化已安装且正在运行的应用实例");
     const project = dbs.project;
     if (
       selected.has("project") &&

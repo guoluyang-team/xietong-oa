@@ -22,8 +22,5 @@
   },
   "departure": [],
   "product_entries": [],
-  "capabilities": [
-    "directory",
-    "files"
-  ]
+  "capabilities": ["directory", "files"]
 }

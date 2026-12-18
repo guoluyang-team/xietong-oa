@@ -32,7 +32,9 @@ try {
       ],
       db,
     );
-    for (const capability of operationsModules.map(m=>({id:m.capability})))
+    for (const capability of operationsModules.map((m) => ({
+      id: m.capability,
+    })))
       await run(
         "INSERT INTO platform_grants(user_id,capability) VALUES(?,?)",
         [uid, capability.id],

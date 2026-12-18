@@ -33,7 +33,7 @@ const publisher = () => ["admin", "publisher"].includes(identity().role);
 const manages = (n: any) =>
   identity().role === "admin" ||
   (identity().role === "publisher" && n.author_id === identity().id);
-exposeTelemetry(app,"notices",release.version,()=>one("SELECT 1"),true);
+exposeTelemetry(app, "notices", release.version, () => one("SELECT 1"), true);
 app.get("/health", async (_req, res) => {
   await one("SELECT 1");
   res.json({
@@ -356,11 +356,12 @@ app.get(base + "/attachments/:id/content", async (req, res) => {
   );
 });
 finishHttp(app);
-if (process.argv[1] === fileURLToPath(import.meta.url)) void (async () => {
-  await initStorage();
-  app.listen(
-    Number(process.env.PORT || 3005),
-    process.env.HOST || "127.0.0.1",
-    () => console.log("通知公告服务已启动"),
-  );
-})();
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  void (async () => {
+    await initStorage();
+    app.listen(
+      Number(process.env.PORT || 3005),
+      process.env.HOST || "127.0.0.1",
+      () => console.log("通知公告服务已启动"),
+    );
+  })();

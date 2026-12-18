@@ -35,7 +35,7 @@ import { canApplySeal, canReadSeal, sealActions } from "../shared/policy.ts";
 import { one, rows, run, transaction, type DB } from "./db.ts";
 export const app = createHttpApp(),
   base = "/api/seals/v1/teams/:teamId";
-exposeTelemetry(app,"seals",release.version,()=>one("SELECT 1"),true);
+exposeTelemetry(app, "seals", release.version, () => one("SELECT 1"), true);
 app.get("/health", async (_req, res) => {
   await one("SELECT 1");
   res.json({
@@ -456,11 +456,12 @@ app.get(base + "/attachments/:id/content", async (req, res) => {
   );
 });
 finishHttp(app);
-if (process.argv[1] === fileURLToPath(import.meta.url)) void (async () => {
-  await initStorage();
-  app.listen(
-    Number(process.env.PORT || 3008),
-    process.env.HOST || "127.0.0.1",
-    () => console.log("印鉴申请服务已启动"),
-  );
-})();
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  void (async () => {
+    await initStorage();
+    app.listen(
+      Number(process.env.PORT || 3008),
+      process.env.HOST || "127.0.0.1",
+      () => console.log("印鉴申请服务已启动"),
+    );
+  })();

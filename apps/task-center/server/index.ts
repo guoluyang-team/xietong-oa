@@ -59,7 +59,13 @@ const safeTask = (t: any) => ({
   needs_transfer: transferNeeded(t),
   permissions: permissions(t),
 });
-exposeTelemetry(app,"task-center",release.version,()=>one("SELECT 1"),true);
+exposeTelemetry(
+  app,
+  "task-center",
+  release.version,
+  () => one("SELECT 1"),
+  true,
+);
 app.get("/health", async (_req, res) => {
   await one("SELECT 1");
   res.json({
@@ -688,11 +694,12 @@ app.post(base + "/tasks/:id/comments", async (req, res) => {
   res.status(existing ? 200 : 201).json({ id: data.id });
 });
 finishHttp(app);
-if (process.argv[1] === fileURLToPath(import.meta.url)) void (async () => {
-  await initStorage();
-  app.listen(
-    Number(process.env.PORT || 3007),
-    process.env.HOST || "127.0.0.1",
-    () => console.log("任务中心服务已启动"),
-  );
-})();
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  void (async () => {
+    await initStorage();
+    app.listen(
+      Number(process.env.PORT || 3007),
+      process.env.HOST || "127.0.0.1",
+      () => console.log("任务中心服务已启动"),
+    );
+  })();

@@ -55,7 +55,7 @@ router.get("/logins", async (req, res) => {
   res.json(data);
 });
 router.get("/users", async (req, res) => {
-  const productCapabilities=await productCapabilityCatalog();
+  const productCapabilities = await productCapabilityCatalog();
   const { q, page } = pageQuery(req);
   const filter = z
     .object({
@@ -95,7 +95,7 @@ router.get("/users", async (req, res) => {
   });
 });
 router.get("/users/:id", async (req, res) => {
-  const productCapabilities=await productCapabilityCatalog();
+  const productCapabilities = await productCapabilityCatalog();
   const user = await one(
     `SELECT ${columns},(SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id AND s.expires_at>NOW()) AS sessions FROM users u WHERE u.id=?`,
     [req.params.id],
@@ -157,7 +157,7 @@ async function lockedManager(actor: string, db: any) {
   return admins;
 }
 router.patch("/users/:id", async (req, res) => {
-  const productCapabilities=await productCapabilityCatalog();
+  const productCapabilities = await productCapabilityCatalog();
   const data = z
     .object({
       active: z.boolean(),

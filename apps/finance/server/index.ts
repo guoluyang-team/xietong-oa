@@ -47,7 +47,7 @@ export const app = createHttpApp(),
   base = "/api/finance/v1/teams/:teamId";
 const accountant = () => canAccount(identity());
 const reviewer = () => canReview(identity());
-exposeTelemetry(app,"finance",release.version,()=>one("SELECT 1"),true);
+exposeTelemetry(app, "finance", release.version, () => one("SELECT 1"), true);
 app.get("/health", async (_req, res) => {
   await one("SELECT 1");
   res.json({
@@ -725,11 +725,12 @@ app.get(base + "/receipts/:id/content", async (req, res) => {
 });
 registerPayments(app);
 finishHttp(app);
-if (process.argv[1] === fileURLToPath(import.meta.url)) void (async () => {
-  await initStorage();
-  app.listen(
-    Number(process.env.PORT || 3006),
-    process.env.HOST || "127.0.0.1",
-    () => console.log("智慧财务服务已启动"),
-  );
-})();
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  void (async () => {
+    await initStorage();
+    app.listen(
+      Number(process.env.PORT || 3006),
+      process.env.HOST || "127.0.0.1",
+      () => console.log("智慧财务服务已启动"),
+    );
+  })();
