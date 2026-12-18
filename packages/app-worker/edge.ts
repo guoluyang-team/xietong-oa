@@ -4,7 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import { createDatabase } from "../server/db.ts";
 import { assert } from "../server/core.ts";
 import { resourceRead } from "./resources.ts";
-import { platformControl } from "./runtime.ts";
+import { platformControl, runtimeSocketPath } from "./runtime.ts";
 
 export const bridgeSource = `(() => {
  const context=window.__OA_APP__;
@@ -203,7 +203,7 @@ export function createAppEdge() {
         // Cookies, platform session, forwarded identity and arbitrary hop-by-hop headers never enter application code.
         const upstream = http.request(
           {
-            socketPath: path.join(r.sockets, "runtime.sock"),
+            socketPath: runtimeSocketPath(r),
             method: req.method,
             path: target.pathname + target.search,
             headers,
