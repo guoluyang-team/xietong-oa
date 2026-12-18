@@ -79,7 +79,7 @@ export async function convertOffice(extension: string, bytes: Buffer) {
         );
       }
     } else {
-      const image = process.env.OA_APP_CONVERTER_IMAGE;
+      const image = process.env.OA_APP_PREVIEW_IMAGE;
       assert(
         image && /@sha256:[a-f0-9]{64}$/.test(image),
         "预览转换容器未配置",
