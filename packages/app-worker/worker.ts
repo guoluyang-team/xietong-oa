@@ -1,33 +1,81 @@
 import { appOrigin } from "../server/app-origin.ts";
 import { randomUUID } from "node:crypto";
-import { readdir, readFile, rm } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { createDatabase } from "../server/db.ts";
 import { assert } from "../server/core.ts";
 import { workerRoot } from "../server/app-storage.ts";
+import { telemetrySchema } from "../server/telemetry-schema.ts";
 import {
   administrativeDatabase,
   destroyResource,
+  discardResourceDirectory,
   drainDatabase,
   initializeDatabase,
   inspectResource,
+  isResourceId,
   prepareResource,
   resourceRead,
+  resourceReadIfPresent,
   resourceSave,
   type AppResource,
 } from "./resources.ts";
 import {
+  runtimeSocketPath,
   socketRequest,
   startRuntime,
   stopRuntime,
   stopAllRuntimes,
 } from "./runtime.ts";
 
+/**
+ * Runs worker ticks until stopped. A failing tick is logged and retried with
+ * backoff (1 s doubling to 60 s) instead of ending the process, so one bad
+ * installation or release cannot keep every other team's apps offline.
+ */
+export async function runWorkerLoop(
+  tick: () => Promise<boolean>,
+  stopped: () => boolean,
+  wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
+) {
+  let failures = 0;
+  while (!stopped()) {
+    try {
+      const active = await tick();
+      failures = 0;
+      if (!active) await wait(1000);
+    } catch (e: any) {
+      if (stopped()) break;
+      failures++;
+      console.error(
+        `应用执行器本轮处理失败（连续 ${failures} 次），稍后重试：${String(e?.message || e).slice(0, 300)}`,
+      );
+      await wait(Math.min(60000, 1000 * 2 ** Math.min(failures - 1, 6)));
+    }
+  }
+}
+/** Runs fn over items with at most `limit` in flight. */
+async function eachLimited<T>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<void>,
+) {
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) await fn(items[next++]);
+    }),
+  );
+}
+
 export class AppWorker {
   readonly id = randomUUID();
   readonly db = createDatabase("platform");
   private lock: any;
   private stopping = false;
+  get stopped() {
+    return this.stopping;
+  }
   private lastHealth = 0;
   private lastCleanup = 0;
   async acquire() {
@@ -208,10 +256,15 @@ export class AppWorker {
         );
     } catch (e: any) {
       if (e.crash) throw e;
-      if (candidate) {
+      if (["install", "update"].includes(op.action) && current?.id !== op.id) {
+        // The candidate slot belongs to this failed operation only; remove it
+        // even when it failed before resource.json was written.
         try {
-          await stopRuntime(candidate);
-          await destroyResource(candidate);
+          if (candidate) {
+            await stopRuntime(candidate);
+            await destroyResource(candidate);
+          }
+          await discardResourceDirectory(op.id);
         } catch {
           console.error("失败候选安装待回收");
         }
@@ -454,24 +507,38 @@ export class AppWorker {
         ],
       );
     } finally {
-      if (resource) {
-        await stopRuntime(resource);
-        await destroyResource(resource);
+      // Validation slots are disposable: remove the database, sockets and the
+      // whole directory, also when preparation failed before resource.json.
+      try {
+        if (resource) {
+          await stopRuntime(resource);
+          await destroyResource(resource);
+        }
+        await discardResourceDirectory(release.id);
+      } catch {
+        console.error("发布检查资源待回收");
       }
     }
     return true;
   }
-  async removeUnreferenced(installationId: string, keep?: string) {
+  async resourceEntries() {
     const directory = path.join(workerRoot(), "resources");
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.name === keep) continue;
-      const r = JSON.parse(
-        await readFile(
-          path.join(directory, entry.name, "resource.json"),
-          "utf8",
-        ),
-      ) as AppResource;
-      if (r.installation_id === installationId) {
+    try {
+      return (await readdir(directory, { withFileTypes: true }))
+        .filter((e) => e.isDirectory() && isResourceId(e.name))
+        .map((e) => e.name);
+    } catch (e: any) {
+      if (e.code === "ENOENT") return [];
+      throw e;
+    }
+  }
+  async removeUnreferenced(installationId: string, keep?: string) {
+    for (const name of await this.resourceEntries()) {
+      if (name === keep) continue;
+      // A slot without resource.json cannot be attributed to an installation;
+      // collectUnused removes it once no operation is using it.
+      const r = await resourceReadIfPresent(name);
+      if (r?.installation_id === installationId) {
         await stopRuntime(r);
         await destroyResource(r);
       }
@@ -511,27 +578,27 @@ export class AppWorker {
       "SELECT id FROM app_operations WHERE status IN ('queued','running')",
     ))
       live.add(op.id);
-    const directory = path.join(workerRoot(), "resources");
-    let entries;
-    try {
-      entries = await readdir(directory, { withFileTypes: true });
-    } catch (e: any) {
-      if (e.code === "ENOENT") return;
-      throw e;
-    }
-    for (const entry of entries) {
-      if (!entry.isDirectory() || live.has(entry.name)) continue;
-      const r = await resourceRead(entry.name);
-      await stopRuntime(r);
-      await destroyResource(r);
-      await rm(r.directory, { recursive: true, force: true });
+    for (const name of await this.resourceEntries()) {
+      if (live.has(name)) continue;
+      try {
+        const r = await resourceReadIfPresent(name);
+        if (r) {
+          await stopRuntime(r);
+          await destroyResource(r);
+        }
+        await discardResourceDirectory(name);
+      } catch {
+        console.error(`未使用的应用资源 ${name} 回收失败，稍后重试`);
+      }
     }
   }
   async checkRuntimes() {
     const installations = await this.db.rows(
       "SELECT i.*,r.quarantined FROM app_installations i JOIN app_releases r ON r.id=i.release_id WHERE i.state='ready'",
     );
-    for (const i of installations) {
+    // Each check has its own deadline (see socketRequest); a few run at once so
+    // one slow installation cannot hold up the others for long.
+    await eachLimited(installations, 4, async (i) => {
       let healthy = true,
         metrics: any = {},
         detail = "运行环境与专属数据库响应正常";
@@ -539,27 +606,39 @@ export class AppWorker {
         const r = await resourceRead(i.runtime.id);
         if (i.quarantined) {
           await stopRuntime(r);
-          continue;
+          return;
         }
         await startRuntime(r);
+        const socket = runtimeSocketPath(r);
         const result = await socketRequest(
-          path.join(r.sockets, "runtime.sock"),
+          socket,
           "/health",
+          "GET",
+          {},
+          {
+            maxBytes: 4096,
+            timeout: 3000,
+          },
         );
         assert(
           result.status === 200 && JSON.parse(result.body.toString()).ok,
           "应用健康检查失败",
         );
         const telemetry = await socketRequest(
-          path.join(r.sockets, "runtime.sock"),
+          socket,
           "/internal/telemetry",
           "GET",
           { "X-OA-Monitor-Key": r.runtime_key },
+          { maxBytes: 8192, timeout: 3000 },
         );
         if (telemetry.status === 200) {
-          const data = JSON.parse(telemetry.body.toString());
-          metrics = data.metrics || {};
-          metrics.version = data.version;
+          // Same contract the platform monitor enforces for core services.
+          const data = telemetrySchema.safeParse(
+            JSON.parse(telemetry.body.toString()),
+          );
+          if (data.success)
+            metrics = { ...data.data.metrics, version: data.data.version };
+          else detail = "运行正常；应用返回的监控数据格式无效，未记录指标";
         }
       } catch {
         healthy = false;
@@ -569,7 +648,7 @@ export class AppWorker {
         "INSERT INTO app_runtime_health(installation_id,generation,healthy,detail,metrics,checked_at) VALUES(?,?,?,?,?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE generation=VALUES(generation),healthy=VALUES(healthy),detail=VALUES(detail),metrics=VALUES(metrics),checked_at=VALUES(checked_at)",
         [i.id, i.generation, healthy, detail, JSON.stringify(metrics)],
       );
-    }
+    });
   }
   async close() {
     if (this.stopping) return;

@@ -17,7 +17,7 @@
 5. 只把网关和应用边缘入口经 TLS 反向代理开放。平台 3002、MySQL 3307、执行器入口 3010 不直接暴露公网。参照 `nginx.conf.example` 配置两套域名。
 6. 配置 SMTP_HOST/FROM 及所需认证信息、至少 32 字符的 OA_APP_WORKER_KEY/OA_MONITOR_KEY、Secure Cookie。平台 DB 账号与执行器资源管理账号分离。只有执行器拥有创建/销毁安装库和用户的管理能力。
 
-当前 compose 是单机 Linux host network 执行器部署方案。执行器连接本机映射的 MySQL 3307 和平台 3002；运行容器 `network=none`，仅通过自己挂载的 Unix sockets 使用受限代理。gVisor 的 Unix socket 挂载、数据库协议、资源限制和 Office 转换须在实际目标机器验收，不能以 compose 文件存在代替验收。
+当前 compose 是单机 Linux host network 执行器部署方案。执行器连接本机映射的 MySQL 3307 和平台 3002；运行容器 `network=none`，仅通过自己挂载的 Unix sockets 使用受限代理。数据库代理只允许本安装的数据库账号登录。应用启动后，执行器确认 `runtime.sock` 是应用自己创建的 socket，再把它硬链接到 sockets 目录下不挂载给应用的 `.worker/` 子目录；健康检查和应用入口只连接这个副本，因此 sockets 目录必须在同一文件系统上。gVisor 的 Unix socket 挂载（含硬链接）、数据库协议、资源限制和 Office 转换须在实际目标机器验收，不能以 compose 文件存在代替验收。
 
 ## 发布核心
 

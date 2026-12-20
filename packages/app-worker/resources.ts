@@ -60,9 +60,44 @@ export async function administrativeDatabase() {
     dateStrings: true,
   });
 }
+export const isResourceId = (value: string) => /^[0-9a-f-]{36}$/.test(value);
 export function resourcePath(resourceId: string) {
-  assert(/^[0-9a-f-]{36}$/.test(resourceId), "资源标识无效");
+  assert(isResourceId(resourceId), "资源标识无效");
   return path.join(workerRoot(), "resources", resourceId);
+}
+export const socketRoot = () =>
+  process.env.OA_APP_SOCKET_ROOT ||
+  (process.platform === "darwin"
+    ? "/private/tmp/oa-app-sockets"
+    : "/tmp/oa-app-sockets");
+/** The directory mounted into the sandbox; the application can create files here. */
+export function socketDirectory(resourceId: string) {
+  assert(isResourceId(resourceId), "资源标识无效");
+  return path.join(socketRoot(), resourceId);
+}
+/**
+ * Worker-only directory next to the sandbox socket directory (same file system,
+ * never mounted into the sandbox). Holds the verified link to runtime.sock.
+ */
+export const workerSocketDirectory = (sockets: string) =>
+  path.join(path.dirname(sockets), ".worker", path.basename(sockets));
+/** Removes every directory a resource slot may have created, whether or not resource.json was written. */
+export async function discardResourceDirectory(resourceId: string) {
+  const sockets = socketDirectory(resourceId);
+  await rm(resourcePath(resourceId), { recursive: true, force: true });
+  await rm(sockets, { recursive: true, force: true });
+  await rm(workerSocketDirectory(sockets), { recursive: true, force: true });
+}
+/** Reads resource.json; returns undefined when it was never written or is unreadable. */
+export async function resourceReadIfPresent(
+  resourceId: string,
+): Promise<AppResource | undefined> {
+  try {
+    return await resourceRead(resourceId);
+  } catch (e: any) {
+    if (e.code === "ENOENT" || e instanceof SyntaxError) return undefined;
+    throw e;
+  }
 }
 export async function resourceRead(resourceId: string): Promise<AppResource> {
   return JSON.parse(
@@ -100,13 +135,7 @@ export async function prepareResource(
     publicKey,
   );
   assert(verified.digest === release.digest, "发布物摘要与审核版本不一致");
-  const sockets = path.join(
-    process.env.OA_APP_SOCKET_ROOT ||
-      (process.platform === "darwin"
-        ? "/private/tmp/oa-app-sockets"
-        : "/tmp/oa-app-sockets"),
-    resourceId,
-  );
+  const sockets = socketDirectory(resourceId);
   for (const dir of [
     directory,
     path.join(directory, "package"),
@@ -394,6 +423,7 @@ export async function destroyResource(r: AppResource, keepPackage = false) {
     await root.end();
   }
   await rm(r.sockets, { recursive: true, force: true });
+  await rm(workerSocketDirectory(r.sockets), { recursive: true, force: true });
   if (!keepPackage) {
     await rm(path.join(r.directory, "package"), {
       recursive: true,

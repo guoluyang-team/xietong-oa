@@ -192,6 +192,19 @@ export function verifyPackage(value: unknown, publicKey: string) {
     total += size;
   }
   assert(total <= 128 * 1024 * 1024, "发布包展开后超过 128 MB");
+  // A file name must not also be used as a directory ("x" and "x/y"), or the
+  // package cannot be unpacked. Compare case-insensitively because macOS
+  // development disks are case-insensitive.
+  const fileNames = new Set(files.map(([name]) => name.toLowerCase()));
+  assert(fileNames.size === files.length, "发布包含有仅大小写不同的重复文件");
+  for (const [name] of files) {
+    const parts = name.toLowerCase().split("/");
+    for (let i = 1; i < parts.length; i++)
+      assert(
+        !fileNames.has(parts.slice(0, i).join("/")),
+        "发布包中的文件不能与目录同名：" + parts.slice(0, i).join("/"),
+      );
+  }
   for (const name of [
     p.manifest.runtime.entry,
     p.manifest.web.entry,

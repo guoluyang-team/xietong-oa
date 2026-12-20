@@ -3,9 +3,10 @@ import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { promisify } from "node:util";
 import {
   chmod,
+  link,
+  lstat,
   mkdir,
   open,
-  readFile,
   realpath,
   rm,
   writeFile,
@@ -13,13 +14,19 @@ import {
   stat,
   readdir,
 } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { assert } from "../server/core.ts";
 import { envName } from "../contracts/modules.ts";
-import { type AppResource, resourceSave } from "./resources.ts";
+import {
+  type AppResource,
+  resourceSave,
+  workerSocketDirectory,
+} from "./resources.ts";
 
 const running = new Map<
   string,
@@ -46,33 +53,177 @@ export async function platformControl(route: string, body: any) {
   assert(response.ok, data.error || "平台安装控制服务不可用", response.status);
   return data;
 }
+/**
+ * Small request to an application's own socket (health and telemetry).
+ * The whole exchange has one deadline and the response size is capped, so a
+ * slow or endless response cannot stall or exhaust the worker.
+ */
 export function socketRequest(
   socketPath: string,
   requestPath: string,
   method = "GET",
   headers: Record<string, string> = {},
+  { maxBytes = 16 * 1024, timeout = 5000 } = {},
 ): Promise<{ status: number; body: Buffer }> {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (
+      error: Error | null,
+      value?: { status: number; body: Buffer },
+    ) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) {
+        request.destroy();
+        reject(error);
+      } else resolve(value!);
+    };
+    const timer = setTimeout(() => finish(Error("运行环境响应超时")), timeout);
     const request = http.request(
       { socketPath, path: requestPath, method, headers },
       (res) => {
         const chunks: Buffer[] = [];
-        res.on("data", (c) => chunks.push(c));
+        let size = 0;
+        if (Number(res.headers["content-length"] || 0) > maxBytes) {
+          finish(
+            Object.assign(Error("运行环境响应超过大小限制"), {
+              oversized: true,
+            }),
+          );
+          return;
+        }
+        res.on("data", (c: Buffer) => {
+          size += c.length;
+          if (size > maxBytes)
+            finish(
+              Object.assign(Error("运行环境响应超过大小限制"), {
+                oversized: true,
+              }),
+            );
+          else chunks.push(c);
+        });
         res.on("end", () =>
-          resolve({
+          finish(null, {
             status: res.statusCode || 500,
             body: Buffer.concat(chunks),
           }),
         );
-        res.on("error", reject);
+        res.on("error", (e) => finish(e));
       },
     );
-    request.on("error", reject);
-    request.setTimeout(8000, () =>
-      request.destroy(new Error("运行环境响应超时")),
-    );
+    request.on("error", (e) => finish(e));
     request.end();
   });
+}
+/**
+ * Path the worker and edge use to reach an application's HTTP socket.
+ * It is a hard link kept in a worker-only directory that is never mounted into
+ * the sandbox, so the application cannot replace it with a symlink or with
+ * another socket after start-up.
+ */
+export const runtimeSocketPath = (r: Pick<AppResource, "sockets">) =>
+  path.join(workerSocketDirectory(r.sockets), "runtime.sock");
+/**
+ * Links the socket the application just bound into the worker-only directory.
+ * Only a plain socket file with a single link is accepted (not a symlink, not
+ * a hard link to some other socket, not the broker or database socket).
+ */
+export async function captureRuntimeSocket(r: Pick<AppResource, "sockets">) {
+  const source = path.join(r.sockets, "runtime.sock"),
+    target = runtimeSocketPath(r);
+  const before = await lstat(source);
+  assert(
+    before.isSocket() && before.nlink === 1,
+    "应用运行入口不是应用自己创建的 socket",
+    503,
+  );
+  for (const name of ["broker.sock", "database.sock"]) {
+    const other = await lstat(path.join(r.sockets, name)).catch(() => null);
+    assert(
+      !other || other.ino !== before.ino || other.dev !== before.dev,
+      "应用运行入口不是应用自己创建的 socket",
+      503,
+    );
+  }
+  await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+  await rm(target, { force: true });
+  await link(source, target);
+  const after = await lstat(target);
+  // link() follows a symlink on some systems; the inode check catches a swap
+  // between the lstat above and the link call.
+  if (
+    !after.isSocket() ||
+    after.ino !== before.ino ||
+    after.dev !== before.dev
+  ) {
+    await rm(target, { force: true });
+    assert(false, "应用运行入口在检查期间被替换", 503);
+  }
+  return target;
+}
+const COM_CHANGE_USER = 0x11,
+  CLIENT_COMPRESS = 0x20,
+  CLIENT_PROTOCOL_41 = 0x200,
+  CLIENT_SSL = 0x800,
+  CLIENT_ZSTD_COMPRESSION = 0x4000000;
+/**
+ * Inspects the client side of the MySQL protocol passing through the database
+ * proxy. Only the installation's own MySQL account may log in, and the
+ * connection cannot switch to another account later (COM_CHANGE_USER).
+ * Returns the bytes that may be forwarded now; throws to close the connection.
+ */
+export function mysqlClientGuard(allowedUser: string) {
+  let handshake: Buffer | null = Buffer.alloc(0);
+  let header: number[] = [],
+    remaining = 0,
+    command = false;
+  const scan = (chunk: Buffer) => {
+    for (let i = 0; i < chunk.length;) {
+      if (remaining > 0) {
+        if (command) {
+          assert(chunk[i] !== COM_CHANGE_USER, "应用不能切换数据库账号", 403);
+          command = false;
+        }
+        const take = Math.min(remaining, chunk.length - i);
+        i += take;
+        remaining -= take;
+        continue;
+      }
+      header.push(chunk[i++]);
+      if (header.length === 4) {
+        remaining = header[0] | (header[1] << 8) | (header[2] << 16);
+        // Every client command starts a new packet sequence at 0.
+        command = header[3] === 0 && remaining > 0;
+        header = [];
+      }
+    }
+    return chunk;
+  };
+  return (chunk: Buffer): Buffer => {
+    if (!handshake) return scan(chunk);
+    handshake = Buffer.concat([handshake, chunk]);
+    if (handshake.length < 4) return Buffer.alloc(0);
+    const length = handshake.readUIntLE(0, 3);
+    assert(length >= 33 && length <= 16384, "数据库登录请求无效", 403);
+    if (handshake.length < 4 + length) return Buffer.alloc(0);
+    const payload = handshake.subarray(4, 4 + length),
+      flags = payload.readUInt32LE(0),
+      end = payload.indexOf(0, 32);
+    assert(
+      handshake[3] === 1 &&
+        flags & CLIENT_PROTOCOL_41 &&
+        !(flags & (CLIENT_SSL | CLIENT_COMPRESS | CLIENT_ZSTD_COMPRESSION)) &&
+        end > 32 &&
+        payload.subarray(32, end).toString("utf8") === allowedUser,
+      "应用只能使用本安装的数据库账号",
+      403,
+    );
+    const first = handshake.subarray(0, 4 + length),
+      rest = handshake.subarray(4 + length);
+    handshake = null;
+    return Buffer.concat([first, scan(rest)]);
+  };
 }
 async function bodyOf(req: http.IncomingMessage, limit = 52 * 1024 * 1024) {
   let length = 0;
@@ -116,6 +267,7 @@ async function startBrokers(r: AppResource) {
       host: process.env.MYSQL_HOST || "127.0.0.1",
       port: Number(process.env.MYSQL_PORT || 3307),
     });
+    const guard = mysqlClientGuard(r.user);
     connections.add(client);
     client.on("close", () => {
       connections.delete(client);
@@ -124,14 +276,33 @@ async function startBrokers(r: AppResource) {
     client.on("error", () => upstream.destroy());
     upstream.on("error", () => client.destroy());
     upstream.on("close", () => client.destroy());
-    client.pipe(upstream);
+    client.on("data", (chunk: Buffer) => {
+      let allowed: Buffer;
+      try {
+        allowed = guard(chunk);
+      } catch {
+        client.destroy();
+        upstream.destroy();
+        return;
+      }
+      if (allowed.length && !upstream.write(allowed)) {
+        client.pause();
+        upstream.once("drain", () => client.resume());
+      }
+    });
+    client.on("end", () => upstream.end());
     upstream.pipe(client);
   });
   let activeRequests = 0,
+    activeUploads = 0,
     fileWrite: Promise<void> = Promise.resolve();
   const broker = http.createServer(async (req, res) => {
     activeRequests++;
+    let upload = false;
     try {
+      // Bounded per installation so requests cannot pile up without limit in
+      // the worker; uploads (whose bodies are held in memory) are capped lower.
+      assert(activeRequests <= 64, "应用资源请求过多，请稍后重试", 503);
       assert(
         safeEqual(String(req.headers["x-oa-runtime-key"] || ""), r.runtime_key),
         "运行身份无效",
@@ -159,6 +330,13 @@ async function startBrokers(r: AppResource) {
         "应用未声明文件能力",
         403,
       );
+      if (
+        (url.pathname === "/preview" && req.method === "POST") ||
+        req.method === "PUT"
+      ) {
+        upload = true;
+        assert(++activeUploads <= 4, "应用文件上传过多，请稍后重试", 503);
+      }
       if (url.pathname === "/preview" && req.method === "POST") {
         await platformControl("writable", {
           installation_id: r.installation_id,
@@ -211,7 +389,9 @@ async function startBrokers(r: AppResource) {
         return;
       }
       if (req.method === "GET") {
-        res.end(await readFile(file));
+        const info = await stat(file);
+        res.setHeader("Content-Length", info.size);
+        await pipeline(createReadStream(file), res);
         return;
       }
       if (req.method === "DELETE") {
@@ -225,6 +405,10 @@ async function startBrokers(r: AppResource) {
       }
       assert(false, "资源操作不支持", 405);
     } catch (e: any) {
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
       res.statusCode = e.code === "ENOENT" ? 404 : e.status || 503;
       res.setHeader("Content-Type", "application/json");
       res.end(
@@ -238,6 +422,7 @@ async function startBrokers(r: AppResource) {
       );
     } finally {
       activeRequests--;
+      if (upload) activeUploads--;
     }
   });
   await Promise.all([
@@ -312,6 +497,7 @@ export async function startRuntime(r: AppResource) {
   const pkg = path.join(r.directory, "package"),
     socket = path.join(r.sockets, "runtime.sock");
   await rm(socket, { force: true });
+  await rm(runtimeSocketPath(r), { force: true });
   const runner = `const fs=require('node:fs');const {app}=require('./server.cjs');if(!app||typeof app.listen!=='function')throw Error('Application must export app');const server=app.listen(process.env.OA_APP_HTTP_SOCKET,error=>{if(error)throw error;fs.chmodSync(process.env.OA_APP_HTTP_SOCKET,0o666);});process.on('SIGTERM',()=>server.close(()=>process.exit(0)));`;
   await rm(path.join(pkg, "runner.cjs"), { force: true });
   await writeFile(path.join(pkg, "runner.cjs"), runner, { mode: 0o444 });
@@ -425,11 +611,23 @@ export async function startRuntime(r: AppResource) {
     for (const s of servers) s.close();
     if (running.get(r.id)?.child === child) running.delete(r.id);
   });
-  for (let attempts = 0; attempts < 60; attempts++) {
+  // One deadline for the whole start-up check, however the application responds.
+  const deadline = Date.now() + 20000;
+  let trusted: string | undefined;
+  for (;;) {
     if (child.exitCode !== null)
       throw Error("应用启动失败；请查看应用运行日志");
     try {
-      const response = await socketRequest(socket, "/health");
+      trusted ||= await captureRuntimeSocket(r);
+      const response = await socketRequest(
+        trusted,
+        "/health",
+        "GET",
+        {},
+        {
+          timeout: Math.max(250, Math.min(5000, deadline - Date.now())),
+        },
+      );
       const body = JSON.parse(response.body.toString());
       assert(
         response.status === 200 &&
@@ -438,8 +636,9 @@ export async function startRuntime(r: AppResource) {
         "应用健康接口与发布版本不一致",
       );
       return;
-    } catch (e) {
-      if (attempts === 59) throw e;
+    } catch (e: any) {
+      // An oversized answer is not a start-up delay; fail at once.
+      if (e.oversized || Date.now() >= deadline) throw e;
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
   }
