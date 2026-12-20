@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { AppWorker } from "../packages/app-worker/worker.ts";
+import { AppWorker, runWorkerLoop } from "../packages/app-worker/worker.ts";
 import { createAppEdge } from "../packages/app-worker/edge.ts";
 const worker = new AppWorker();
 await worker.acquire();
@@ -21,10 +21,10 @@ process.on("SIGINT", () => {
   stop = true;
 });
 try {
-  while (!stop) {
-    const active = await worker.tick();
-    if (!active) await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
+  await runWorkerLoop(
+    () => worker.tick(),
+    () => stop || worker.stopped,
+  );
 } finally {
   await edge.close();
   await worker.close();

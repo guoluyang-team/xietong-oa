@@ -4,6 +4,7 @@ import { performance } from "node:perf_hooks";
 import { z } from "zod";
 import { checkMailConnection } from "../../../../packages/server/mail.ts";
 import { assert } from "../../../../packages/server/core.ts";
+import { telemetrySchema } from "../../../../packages/server/telemetry-schema.ts";
 import { one, rows, run, pool } from "../db.ts";
 import { paged, pageQuery, recordOperation } from "./common.ts";
 
@@ -15,29 +16,6 @@ type Sample = {
   metrics: Record<string, unknown>;
   checked_at: string;
 };
-const number = z.number().finite().nonnegative();
-const telemetrySchema = z
-  .object({
-    contract_version: z.literal(1),
-    module: z.string(),
-    version: z.string().max(40),
-    database: z.enum(["healthy", "unhealthy", "not_applicable"]),
-    storage: z.enum(["healthy", "unhealthy", "not_applicable"]),
-    metrics: z
-      .object({
-        window_seconds: number.max(300),
-        requests: number.int(),
-        server_errors: number.int(),
-        client_errors: number.int(),
-        error_rate: number.max(1).nullable(),
-        mean_ms: number.nullable(),
-        p95_upper_ms: number.nullable(),
-        uptime_seconds: number,
-        memory_mb: number,
-      })
-      .strict(),
-  })
-  .strict();
 const services = () => [
   {
     id: "gateway",
